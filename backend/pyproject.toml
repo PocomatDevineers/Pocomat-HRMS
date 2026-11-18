@@ -1,13 +1,14 @@
 [project]
 name = "hrms-backend"
 version = "0.1.0"
-description = "Add your description here"
+description = "Backend API for Pocomat HRMS"
 readme = "README.md"
 authors = [
     { name = "AdityaXD007", email = "karkikaaditya12345@gmail.com" }
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "celery>=5.7.0",
     "django>=6.1.3",
     "django-cors-headers>=4.9.0",
     "django-filter>=26.2",
@@ -16,11 +17,5 @@ dependencies = [
     "drf-spectacular>=0.30.0",
     "pillow>=13.0.0",
     "python-dotenv>=1.2.4",
+    "redis>=8.1.0",
 ]
-
-[project.scripts]
-hrms-backend = "hrms_backend:main"
-
-[build-system]
-requires = ["uv_build>=0.13.5,<0.14.0"]
-build-backend = "uv_build"
