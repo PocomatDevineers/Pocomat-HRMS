@@ -57,6 +57,16 @@ uv run python manage.py spectacular --validate --fail-on-warn --file /dev/null
 uv run pytest
 ```
 
+## Maintenance (Scheduled-Job Ready)
+
+To prune expired JWT `OutstandingToken` and `BlacklistedToken` rows (provided by `rest_framework_simplejwt.token_blacklist`):
+
+```bash
+uv run python manage.py flushexpiredtokens --settings=config.settings.production
+```
+
+Not scheduled in Phase 1; in production, run daily via cron or a platform scheduler (e.g. `0 3 * * * cd /path/to/backend && uv run python manage.py flushexpiredtokens --settings=config.settings.production`).
+
 ## Documentation
 - [API Conventions](docs/api-conventions.md)
 - [Architecture & Design Decisions](docs/decisions.md)
