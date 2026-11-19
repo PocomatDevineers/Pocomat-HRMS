@@ -351,6 +351,8 @@ class UserListCreateView(generics.ListCreateAPIView):
         return [IsAuthenticated(), PasswordChangeNotRequired()]
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return User.objects.none()
         visible_ids = get_visible_user_ids(self.request.user)
         return (
             User.objects.filter(id__in=visible_ids)
@@ -450,6 +452,8 @@ class UserDetailUpdateView(generics.RetrieveUpdateAPIView):
         return [IsAuthenticated(), PasswordChangeNotRequired()]
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return User.objects.none()
         visible_ids = get_visible_user_ids(self.request.user)
         return (
             User.objects.filter(id__in=visible_ids)
