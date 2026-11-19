@@ -62,3 +62,9 @@ Common machine codes:
   - Departments are archived (`is_active=false`, `archived_at=<utc>`).
   - Memberships are closed (`end_date=<date>`).
 - Sensitive mutations write append-only records to `core_audit_log` via `core.services.record_audit(...)`.
+
+## Rate Limiting & Reverse Proxy Client IP
+- `POST /api/v1/auth/login` (`LOGIN_THROTTLE_RATE`, default `10/min`) and password-reset endpoints (`PASSWORD_RESET_THROTTLE_RATE`, default `5/min`) are rate-limited per client IP using DRF's `AnonRateThrottle`.
+- Client IP resolution is controlled by the `TRUSTED_PROXY_COUNT` environment variable (mapped to `REST_FRAMEWORK["NUM_PROXIES"]`, default `0`):
+  - **`0` (default / local dev):** Uses `REMOTE_ADDR` directly and ignores `X-Forwarded-For` so clients cannot spoof their IP.
+  - **`N > 0` (behind `N` trusted reverse proxies, e.g. `1` for Nginx or `2` for Cloudflare + Nginx):** Reads the `N`-th IP from the right of `X-Forwarded-For` (both for DRF throttling via `BaseThrottle.get_ident()` and for audit log IP recording via `core.api.utils.get_client_ip()`).

@@ -202,6 +202,7 @@ REST_FRAMEWORK = {
         "login": os.getenv("LOGIN_THROTTLE_RATE", "10/min"),
         "password_reset": os.getenv("PASSWORD_RESET_THROTTLE_RATE", "5/min"),
     },
+    "NUM_PROXIES": int(os.getenv("TRUSTED_PROXY_COUNT", "0")),
 }
 
 
