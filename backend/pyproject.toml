@@ -8,6 +8,7 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "argon2-cffi>=25.1.0",
     "celery>=5.7.0",
     "django>=6.1.3",
     "django-cors-headers>=4.9.0",
@@ -16,6 +17,32 @@ dependencies = [
     "djangorestframework-simplejwt>=5.5.1",
     "drf-spectacular>=0.30.0",
     "pillow>=13.0.0",
+    "psycopg[binary]>=3.2.0",
     "python-dotenv>=1.2.4",
     "redis>=8.1.0",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-django>=4.11.0",
+    "ruff>=0.11.0",
+]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.test"
+python_files = ["test_*.py", "*_tests.py"]
+testpaths = ["apps", "tests"]
+addopts = "--strict-markers -ra"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+exclude = ["**/migrations/*.py", ".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["config", "core", "accounts", "organization", "leave_request"]

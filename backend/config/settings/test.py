@@ -1,23 +1,20 @@
 """
 Test settings for Pocomat HRMS.
+
+Tests run against PostgreSQL so database-level constraints (partial unique,
+check constraints, case-insensitive unique indexes) are verified accurately.
 """
 
 from .base import *  # noqa: F401, F403
 
 DEBUG = False
 
-# Use in-memory SQLite for faster test execution
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': ':memory:',
-    }
-}
-
-# Speed up password hashing in tests
+# Speed up password hashing in tests (Argon2 configuration is tested explicitly)
 PASSWORD_HASHERS = [
-    'django.contrib.auth.hashers.MD5PasswordHasher',
+    "django.contrib.auth.hashers.MD5PasswordHasher",
 ]
+
+EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 
 # Run Celery tasks synchronously in tests
 CELERY_TASK_ALWAYS_EAGER = True
