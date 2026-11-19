@@ -166,6 +166,11 @@ def update_user(
                 code="invalid_role",
                 details={"role": [f"Role must be one of: {', '.join(UserRole.values)}."]},
             )
+        if actor.pk == target.pk and new_role != target.role:
+            raise ValidationAppError(
+                "You cannot change your own role.",
+                code="cannot_change_own_role",
+            )
         if target.role == UserRole.ADMIN and new_role != UserRole.ADMIN:
             _ensure_not_last_active_admin(target)
         target.role = new_role

@@ -290,36 +290,25 @@ class TestAdminAccountActions:
             )
 
     def test_last_active_admin_cannot_be_demoted_or_deactivated(self, auth_client):
-        from accounts.services import deactivate_user
+        from accounts.services import deactivate_user, update_user
         from core.api.exceptions import ConflictAppError
 
         sole_admin = create_admin()
         other_user = create_user()
-        admin_client = auth_client(sole_admin)
 
-        # Cannot demote the last active admin
-        demote_resp = admin_client.patch(
-            f"/api/v1/users/{sole_admin.id}",
-            {"role": UserRole.EMPLOYEE},
-            format="json",
-        )
-        assert demote_resp.status_code == 409
-        assert demote_resp.json()["error"]["code"] == "last_active_admin"
+        # Cannot demote the last active admin (even via service call from another actor)
+        with pytest.raises(ConflictAppError) as demote_exc:
+            update_user(actor=other_user, target=sole_admin, data={"role": UserRole.EMPLOYEE})
+        assert demote_exc.value.code == "last_active_admin"
 
         # Cannot deactivate the last active admin (even via service call from another actor)
-        with pytest.raises(ConflictAppError) as exc_info:
+        with pytest.raises(ConflictAppError) as deact_exc:
             deactivate_user(actor=other_user, target=sole_admin)
-        assert exc_info.value.code == "last_active_admin"
+        assert deact_exc.value.code == "last_active_admin"
 
-        # Self-deactivation is blocked with cannot_deactivate_self
-        self_deact = admin_client.post(
-            f"/api/v1/users/{sole_admin.id}/deactivate", {}, format="json"
-        )
-        assert self_deact.status_code == 400
-        assert self_deact.json()["error"]["code"] == "cannot_deactivate_self"
-
-        # Once a second active admin exists, deactivating the other admin succeeds
+        # Once a second active admin exists, deactivating or demoting the other admin succeeds
         second_admin = create_admin()
+        admin_client = auth_client(sole_admin)
         deact_second = admin_client.post(
             f"/api/v1/users/{second_admin.id}/deactivate",
             {"reason": "Offboarded"},
@@ -327,6 +316,29 @@ class TestAdminAccountActions:
         )
         assert deact_second.status_code == 200
         assert deact_second.json()["is_active"] is False
+
+    def test_admin_cannot_deactivate_self_or_change_own_role(self, auth_client):
+        admin_one = create_admin()
+        create_admin()  # Ensure another active admin exists so self-guards are tested directly
+        admin_client = auth_client(admin_one)
+
+        # Self-deactivation is blocked with 400 cannot_deactivate_self
+        self_deact = admin_client.post(
+            f"/api/v1/users/{admin_one.id}/deactivate",
+            {"reason": "Testing self-deactivation"},
+            format="json",
+        )
+        assert self_deact.status_code == 400
+        assert self_deact.json()["error"]["code"] == "cannot_deactivate_self"
+
+        # Self role change is blocked with 400 cannot_change_own_role
+        self_role = admin_client.patch(
+            f"/api/v1/users/{admin_one.id}",
+            {"role": UserRole.EMPLOYEE},
+            format="json",
+        )
+        assert self_role.status_code == 400
+        assert self_role.json()["error"]["code"] == "cannot_change_own_role"
 
 
 @pytest.mark.django_db
