@@ -16,8 +16,9 @@ class FailOpenAnonRateThrottle(AnonRateThrottle):
             return super().allow_request(request, view)
         except Exception as exc:
             logger.warning(
-                "Throttle cache unavailable for scope=%s (%s); allowing request fail-open.",
+                "Throttle cache unavailable for scope=%s (%s: %s); allowing request fail-open.",
                 self.scope,
+                type(exc).__name__,
                 exc,
             )
             return True

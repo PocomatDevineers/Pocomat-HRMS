@@ -448,3 +448,26 @@ class TestRateLimiting:
                 assert resp.json()["error"]["code"] == "rate_limit_exceeded"
 
         assert 429 in statuses
+
+    def test_fail_open_throttle_logs_warning_with_exception_type(
+        self, api_client, monkeypatch, caplog
+    ):
+        import logging
+
+        from accounts.api.throttles import LoginRateThrottle
+
+        def _broken_cache_get(*args, **kwargs):
+            raise ConnectionError("redis unreachable")
+
+        monkeypatch.setattr(LoginRateThrottle.cache, "get", _broken_cache_get)
+        with caplog.at_level(logging.WARNING, logger="accounts.api.throttles"):
+            resp = api_client.post(
+                "/api/v1/auth/login",
+                {"email": "nobody@pocomat.com", "password": "wrong"},
+                format="json",
+            )
+        assert resp.status_code == 401
+        assert any(
+            rec.levelno == logging.WARNING and "ConnectionError" in rec.getMessage()
+            for rec in caplog.records
+        )
