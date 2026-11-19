@@ -312,7 +312,9 @@ class TestAdminAccountActions:
         assert exc_info.value.code == "last_active_admin"
 
         # Self-deactivation is blocked with cannot_deactivate_self
-        self_deact = admin_client.post(f"/api/v1/users/{sole_admin.id}/deactivate", {}, format="json")
+        self_deact = admin_client.post(
+            f"/api/v1/users/{sole_admin.id}/deactivate", {}, format="json"
+        )
         assert self_deact.status_code == 400
         assert self_deact.json()["error"]["code"] == "cannot_deactivate_self"
 
