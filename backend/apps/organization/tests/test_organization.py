@@ -1,7 +1,7 @@
 from datetime import date
 
 import pytest
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 
 from accounts.models import UserRole
 from core.models import AuditLog
@@ -177,7 +177,7 @@ class TestDepartmentsAndMemberships:
         assert dup_resp.status_code == 409
         assert dup_resp.json()["error"]["code"] == "membership_already_open"
 
-        with pytest.raises(IntegrityError):
+        with pytest.raises(IntegrityError), transaction.atomic():
             DepartmentMembership.objects.create(
                 user=emp,
                 department=eng,
