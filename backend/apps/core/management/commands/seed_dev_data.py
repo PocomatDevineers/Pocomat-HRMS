@@ -1,6 +1,6 @@
+import os
 from datetime import date
 
-from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
@@ -8,23 +8,24 @@ from accounts.models import User, UserRole
 from organization.models import Department, DepartmentMembership, EmployeeProfile
 
 DEV_DEFAULT_PASSWORD = "DevPassword!123"
+ALLOWED_SETTINGS_MODULES = frozenset(
+    {
+        "config.settings.development",
+        "config.settings.test",
+    }
+)
 
 
 class Command(BaseCommand):
     help = "Seed development-only sample departments, users, and memberships (idempotent)."
 
-    def add_arguments(self, parser):
-        parser.add_argument(
-            "--force",
-            action="store_true",
-            help="Allow running even when DEBUG=False.",
-        )
-
     @transaction.atomic
     def handle(self, *args, **options):
-        if not settings.DEBUG and not options["force"]:
+        settings_module = os.environ.get("DJANGO_SETTINGS_MODULE", "")
+        if settings_module not in ALLOWED_SETTINGS_MODULES:
             raise CommandError(
-                "seed_dev_data is for development only (DEBUG=True). Pass --force to override."
+                "seed_dev_data may only run with development or test settings "
+                f"(got DJANGO_SETTINGS_MODULE={settings_module!r})."
             )
 
         departments_spec = [

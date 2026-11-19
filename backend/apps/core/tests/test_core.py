@@ -1,7 +1,7 @@
 from datetime import date
 
 import pytest
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.db import IntegrityError
 
 from accounts.models import User
@@ -128,7 +128,7 @@ class TestFoundationBasics:
         assert docs_resp.status_code == 200
 
     def test_seed_dev_data_command_is_idempotent(self):
-        call_command("seed_dev_data", "--force")
+        call_command("seed_dev_data")
         first_users = User.objects.count()
         first_depts = Department.objects.count()
         first_memberships = DepartmentMembership.objects.count()
@@ -138,7 +138,12 @@ class TestFoundationBasics:
         assert first_memberships == 10
 
         # Re-running does not create duplicates
-        call_command("seed_dev_data", "--force")
+        call_command("seed_dev_data")
         assert User.objects.count() == first_users
         assert Department.objects.count() == first_depts
         assert DepartmentMembership.objects.count() == first_memberships
+
+    def test_seed_dev_data_refuses_production_settings(self, monkeypatch):
+        monkeypatch.setenv("DJANGO_SETTINGS_MODULE", "config.settings.production")
+        with pytest.raises(CommandError):
+            call_command("seed_dev_data")
