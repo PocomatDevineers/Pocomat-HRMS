@@ -2,6 +2,7 @@
 Production settings for Pocomat HRMS.
 """
 
+import importlib.util
 import os
 
 from .base import *  # noqa: F401, F403
@@ -9,6 +10,12 @@ from .base import *  # noqa: F401, F403
 DEBUG = False
 
 SECRET_KEY = os.environ["SECRET_KEY"]
+
+# Fail loudly if Argon2 is unavailable in production
+if importlib.util.find_spec("argon2") is None:
+    raise RuntimeError(
+        "argon2-cffi is required in production so Argon2PasswordHasher is active."
+    )
 
 # Security headers
 SECURE_BROWSER_XSS_FILTER = True
