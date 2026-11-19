@@ -13,9 +13,7 @@ SECRET_KEY = os.environ["SECRET_KEY"]
 
 COMPANY_EMAIL_DOMAIN = os.getenv("COMPANY_EMAIL_DOMAIN", "").strip()
 if not COMPANY_EMAIL_DOMAIN:
-    raise RuntimeError(
-        "COMPANY_EMAIL_DOMAIN environment variable must be set in production."
-    )
+    raise RuntimeError("COMPANY_EMAIL_DOMAIN environment variable must be set in production.")
 
 # Fail loudly if Argon2 is unavailable in production
 if importlib.util.find_spec("argon2") is None:
