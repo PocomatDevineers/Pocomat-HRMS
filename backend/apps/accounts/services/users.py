@@ -113,6 +113,22 @@ def create_account(
     return user, temporary_password
 
 
+def _ensure_not_last_active_admin(target: User) -> None:
+    """Block removing admin privileges from or deactivating the last active admin."""
+    if target.role == UserRole.ADMIN and target.is_active:
+        has_other_active_admin = (
+            User.objects.select_for_update()
+            .filter(role=UserRole.ADMIN, is_active=True)
+            .exclude(pk=target.pk)
+            .exists()
+        )
+        if not has_other_active_admin:
+            raise ConflictAppError(
+                "Cannot deactivate or demote the last active admin.",
+                code="last_active_admin",
+            )
+
+
 @transaction.atomic
 def update_user(
     *,
@@ -150,6 +166,8 @@ def update_user(
                 code="invalid_role",
                 details={"role": [f"Role must be one of: {', '.join(UserRole.values)}."]},
             )
+        if target.role == UserRole.ADMIN and new_role != UserRole.ADMIN:
+            _ensure_not_last_active_admin(target)
         target.role = new_role
         user_fields_to_update.append("role")
 
@@ -217,6 +235,8 @@ def deactivate_user(
             "You cannot deactivate your own account.",
             code="cannot_deactivate_self",
         )
+
+    _ensure_not_last_active_admin(target)
 
     before_active = target.is_active
     target.is_active = False
