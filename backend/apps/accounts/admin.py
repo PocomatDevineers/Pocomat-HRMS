@@ -22,8 +22,14 @@ class UserAdmin(BaseUserAdmin):
     fieldsets = (
         (None, {"fields": ("id", "email", "employee_id", "password")}),
         ("HR Role & Status", {"fields": ("role", "is_active", "must_change_password")}),
-        ("Technical Permissions", {"fields": ("is_staff", "is_superuser", "groups", "user_permissions")}),
-        ("Timestamps", {"fields": ("last_login", "password_changed_at", "created_at", "updated_at")}),
+        (
+            "Technical Permissions",
+            {"fields": ("is_staff", "is_superuser", "groups", "user_permissions")},
+        ),
+        (
+            "Timestamps",
+            {"fields": ("last_login", "password_changed_at", "created_at", "updated_at")},
+        ),
     )
     add_fieldsets = (
         (

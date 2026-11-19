@@ -25,7 +25,8 @@ class EmployeeProfile(UUIDTimestampedModel):
         db_table = "organization_employee_profile"
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(end_date__isnull=True) | models.Q(end_date__gte=models.F("join_date")),
+                condition=models.Q(end_date__isnull=True)
+                | models.Q(end_date__gte=models.F("join_date")),
                 name="ck_org_profile_end_date_gte_join_date",
             ),
         ]

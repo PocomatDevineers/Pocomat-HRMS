@@ -81,11 +81,7 @@ def update_department(
 
     if "name" in data and data["name"] is not None:
         cleaned_name = data["name"].strip()
-        if (
-            Department.objects.filter(name__iexact=cleaned_name)
-            .exclude(pk=department.pk)
-            .exists()
-        ):
+        if Department.objects.filter(name__iexact=cleaned_name).exclude(pk=department.pk).exists():
             raise ConflictAppError(
                 "A department with this name already exists.",
                 code="department_name_exists",
@@ -95,11 +91,7 @@ def update_department(
 
     if "code" in data and data["code"] is not None:
         cleaned_code = data["code"].strip().upper()
-        if (
-            Department.objects.filter(code__iexact=cleaned_code)
-            .exclude(pk=department.pk)
-            .exists()
-        ):
+        if Department.objects.filter(code__iexact=cleaned_code).exclude(pk=department.pk).exists():
             raise ConflictAppError(
                 "A department with this code already exists.",
                 code="department_code_exists",

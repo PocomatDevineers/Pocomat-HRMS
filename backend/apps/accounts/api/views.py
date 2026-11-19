@@ -144,8 +144,12 @@ class LogoutView(APIView):
         request=LogoutRequestSerializer,
         responses={
             204: OpenApiResponse(description="Logged out successfully."),
-            400: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Invalid refresh token."),
-            401: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Authentication failed."),
+            400: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Invalid refresh token."
+            ),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
         },
         examples=[
             OpenApiExample(
@@ -185,7 +189,9 @@ class ChangePasswordView(APIView):
                 response=ErrorEnvelopeSerializer,
                 description="Incorrect current password or weak new password.",
             ),
-            401: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Authentication failed."),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
         },
         examples=[
             OpenApiExample(
@@ -229,7 +235,9 @@ class PasswordResetRequestView(APIView):
         responses={
             200: PasswordResetRequestResponseSerializer,
             400: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Validation error."),
-            429: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Rate limit exceeded."),
+            429: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Rate limit exceeded."
+            ),
         },
         examples=[
             OpenApiExample(
@@ -239,7 +247,9 @@ class PasswordResetRequestView(APIView):
             ),
             OpenApiExample(
                 "Password Reset Accepted",
-                value={"detail": "If an active account exists for this email, a password reset link has been sent."},
+                value={
+                    "detail": "If an active account exists for this email, a password reset link has been sent."
+                },
                 response_only=True,
             ),
         ],
@@ -282,7 +292,9 @@ class PasswordResetConfirmView(APIView):
                 response=ErrorEnvelopeSerializer,
                 description="Invalid/expired token (`invalid_reset_token`) or weak password (`invalid_password`).",
             ),
-            429: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Rate limit exceeded."),
+            429: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Rate limit exceeded."
+            ),
         },
         examples=[
             OpenApiExample(
@@ -327,7 +339,9 @@ class MeView(APIView):
         ),
         responses={
             200: UserSerializer,
-            401: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Authentication failed."),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
         },
     )
     def get(self, request):
@@ -375,7 +389,9 @@ class UserListCreateView(generics.ListCreateAPIView):
         ),
         responses={
             200: UserSerializer(many=True),
-            401: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Authentication failed."),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
             403: OpenApiResponse(
                 response=ErrorEnvelopeSerializer,
                 description="Password change required (`password_change_required`).",
@@ -402,9 +418,15 @@ class UserListCreateView(generics.ListCreateAPIView):
         responses={
             201: UserCreateResponseSerializer,
             400: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Validation error."),
-            401: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Authentication failed."),
-            403: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Admin role required."),
-            409: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Duplicate email or employee_id."),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
+            403: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Admin role required."
+            ),
+            409: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Duplicate email or employee_id."
+            ),
         },
         examples=[
             OpenApiExample(
@@ -472,9 +494,15 @@ class UserDetailUpdateView(generics.RetrieveUpdateAPIView):
         ),
         responses={
             200: UserSerializer,
-            401: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Authentication failed."),
-            403: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Password change required."),
-            404: OpenApiResponse(response=ErrorEnvelopeSerializer, description="User not found or not visible."),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
+            403: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Password change required."
+            ),
+            404: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="User not found or not visible."
+            ),
         },
     )
     def get(self, request, *args, **kwargs):
@@ -495,8 +523,12 @@ class UserDetailUpdateView(generics.RetrieveUpdateAPIView):
         responses={
             200: UserSerializer,
             400: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Validation error."),
-            401: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Authentication failed."),
-            403: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Admin role required."),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
+            403: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Admin role required."
+            ),
             404: OpenApiResponse(response=ErrorEnvelopeSerializer, description="User not found."),
             409: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Email conflict."),
         },
@@ -549,9 +581,15 @@ class UserDeactivateView(APIView):
         request=ActionReasonSerializer,
         responses={
             200: UserSerializer,
-            400: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Cannot deactivate self."),
-            401: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Authentication failed."),
-            403: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Admin role required."),
+            400: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Cannot deactivate self."
+            ),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
+            403: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Admin role required."
+            ),
             404: OpenApiResponse(response=ErrorEnvelopeSerializer, description="User not found."),
         },
         examples=[
@@ -595,8 +633,12 @@ class UserActivateView(APIView):
         request=ActionReasonSerializer,
         responses={
             200: UserSerializer,
-            401: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Authentication failed."),
-            403: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Admin role required."),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
+            403: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Admin role required."
+            ),
             404: OpenApiResponse(response=ErrorEnvelopeSerializer, description="User not found."),
         },
         examples=[
@@ -642,8 +684,12 @@ class UserAdminResetPasswordView(APIView):
         request=ActionReasonSerializer,
         responses={
             200: AdminResetPasswordResponseSerializer,
-            401: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Authentication failed."),
-            403: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Admin role required."),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
+            403: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Admin role required."
+            ),
             404: OpenApiResponse(response=ErrorEnvelopeSerializer, description="User not found."),
         },
         examples=[

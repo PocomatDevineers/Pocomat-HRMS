@@ -185,9 +185,7 @@ CACHES = {
 
 # Django REST Framework
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": (
-        "accounts.api.authentication.ActiveUserJWTAuthentication",
-    ),
+    "DEFAULT_AUTHENTICATION_CLASSES": ("accounts.api.authentication.ActiveUserJWTAuthentication",),
     "DEFAULT_PERMISSION_CLASSES": (
         "rest_framework.permissions.IsAuthenticated",
         "accounts.api.permissions.PasswordChangeNotRequired",
@@ -212,9 +210,7 @@ SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(
         minutes=int(os.getenv("ACCESS_TOKEN_LIFETIME_MINUTES", "15"))
     ),
-    "REFRESH_TOKEN_LIFETIME": timedelta(
-        days=int(os.getenv("REFRESH_TOKEN_LIFETIME_DAYS", "7"))
-    ),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=int(os.getenv("REFRESH_TOKEN_LIFETIME_DAYS", "7"))),
     "ROTATE_REFRESH_TOKENS": True,
     "BLACKLIST_AFTER_ROTATION": True,
     "UPDATE_LAST_LOGIN": True,
@@ -248,7 +244,10 @@ SPECTACULAR_SETTINGS = {
         }
     },
     "TAGS": [
-        {"name": "Auth", "description": "Authentication, token refresh, logout, and password lifecycle."},
+        {
+            "name": "Auth",
+            "description": "Authentication, token refresh, logout, and password lifecycle.",
+        },
         {"name": "Me", "description": "Current authenticated user profile and memberships."},
         {"name": "Users", "description": "User directory and admin account lifecycle management."},
         {"name": "Departments", "description": "Department directory and lifecycle management."},

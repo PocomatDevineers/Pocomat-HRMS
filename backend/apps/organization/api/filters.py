@@ -17,9 +17,7 @@ class DepartmentFilter(django_filters.FilterSet):
         if not term:
             return queryset
         return queryset.filter(
-            Q(name__icontains=term)
-            | Q(code__icontains=term)
-            | Q(description__icontains=term)
+            Q(name__icontains=term) | Q(code__icontains=term) | Q(description__icontains=term)
         )
 
 

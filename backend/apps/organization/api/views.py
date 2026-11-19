@@ -68,8 +68,12 @@ class DepartmentListCreateView(generics.ListCreateAPIView):
         ),
         responses={
             200: DepartmentSerializer(many=True),
-            401: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Authentication failed."),
-            403: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Password change required."),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
+            403: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Password change required."
+            ),
         },
     )
     def get(self, request, *args, **kwargs):
@@ -89,9 +93,15 @@ class DepartmentListCreateView(generics.ListCreateAPIView):
         responses={
             201: DepartmentSerializer,
             400: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Validation error."),
-            401: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Authentication failed."),
-            403: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Admin role required."),
-            409: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Duplicate name or code."),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
+            403: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Admin role required."
+            ),
+            409: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Duplicate name or code."
+            ),
         },
         examples=[
             OpenApiExample(
@@ -150,9 +160,15 @@ class DepartmentDetailUpdateView(generics.RetrieveUpdateAPIView):
         ),
         responses={
             200: DepartmentSerializer,
-            401: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Authentication failed."),
-            403: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Password change required."),
-            404: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Department not found."),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
+            403: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Password change required."
+            ),
+            404: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Department not found."
+            ),
         },
     )
     def get(self, request, *args, **kwargs):
@@ -172,10 +188,18 @@ class DepartmentDetailUpdateView(generics.RetrieveUpdateAPIView):
         responses={
             200: DepartmentSerializer,
             400: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Validation error."),
-            401: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Authentication failed."),
-            403: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Admin role required."),
-            404: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Department not found."),
-            409: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Duplicate name or code."),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
+            403: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Admin role required."
+            ),
+            404: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Department not found."
+            ),
+            409: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Duplicate name or code."
+            ),
         },
         examples=[
             OpenApiExample(
@@ -214,9 +238,15 @@ class DepartmentArchiveView(APIView):
         request=DepartmentArchiveRequestSerializer,
         responses={
             200: DepartmentSerializer,
-            401: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Authentication failed."),
-            403: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Admin role required."),
-            404: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Department not found."),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
+            403: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Admin role required."
+            ),
+            404: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Department not found."
+            ),
         },
         examples=[
             OpenApiExample(
@@ -281,9 +311,15 @@ class DepartmentMemberListCreateView(generics.ListCreateAPIView):
         ),
         responses={
             200: DepartmentMembershipSerializer(many=True),
-            401: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Authentication failed."),
-            403: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Password change required."),
-            404: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Department not found."),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
+            403: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Password change required."
+            ),
+            404: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Department not found."
+            ),
         },
     )
     def get(self, request, *args, **kwargs):
@@ -304,11 +340,22 @@ class DepartmentMemberListCreateView(generics.ListCreateAPIView):
         request=MembershipCreateRequestSerializer,
         responses={
             201: DepartmentMembershipSerializer,
-            400: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Validation error or archived department."),
-            401: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Authentication failed."),
-            403: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Admin role required."),
-            404: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Department or user not found."),
-            409: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Open membership already exists."),
+            400: OpenApiResponse(
+                response=ErrorEnvelopeSerializer,
+                description="Validation error or archived department.",
+            ),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
+            403: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Admin role required."
+            ),
+            404: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Department or user not found."
+            ),
+            409: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Open membership already exists."
+            ),
         },
         examples=[
             OpenApiExample(
@@ -371,10 +418,18 @@ class DepartmentMemberDetailView(APIView):
         responses={
             200: DepartmentMembershipSerializer,
             400: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Validation error."),
-            401: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Authentication failed."),
-            403: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Admin role required."),
-            404: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Membership not found."),
-            409: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Conflict with open membership."),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
+            403: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Admin role required."
+            ),
+            404: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Membership not found."
+            ),
+            409: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Conflict with open membership."
+            ),
         },
         examples=[
             OpenApiExample(
@@ -414,10 +469,18 @@ class DepartmentMemberDetailView(APIView):
         request=MembershipCloseRequestSerializer,
         responses={
             200: DepartmentMembershipSerializer,
-            401: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Authentication failed."),
-            403: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Admin role required."),
-            404: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Membership not found."),
-            409: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Membership already closed."),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
+            403: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Admin role required."
+            ),
+            404: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Membership not found."
+            ),
+            409: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Membership already closed."
+            ),
         },
         examples=[
             OpenApiExample(

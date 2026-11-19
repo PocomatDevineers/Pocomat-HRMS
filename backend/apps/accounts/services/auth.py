@@ -145,7 +145,9 @@ def change_password(
     user.set_password(new_password)
     user.must_change_password = False
     user.password_changed_at = timezone.now()
-    user.save(update_fields=["password", "must_change_password", "password_changed_at", "updated_at"])
+    user.save(
+        update_fields=["password", "must_change_password", "password_changed_at", "updated_at"]
+    )
 
     blacklist_user_refresh_tokens(user)
     return issue_token_pair(user)
@@ -210,6 +212,8 @@ def confirm_password_reset(*, uid: str, token: str, new_password: str) -> None:
     user.set_password(new_password)
     user.must_change_password = False
     user.password_changed_at = timezone.now()
-    user.save(update_fields=["password", "must_change_password", "password_changed_at", "updated_at"])
+    user.save(
+        update_fields=["password", "must_change_password", "password_changed_at", "updated_at"]
+    )
 
     blacklist_user_refresh_tokens(user)

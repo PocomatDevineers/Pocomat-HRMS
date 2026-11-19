@@ -157,7 +157,15 @@ def update_user(
         user_fields_to_update.append("updated_at")
         target.save(update_fields=user_fields_to_update)
 
-    profile_fields = ("first_name", "last_name", "phone", "designation", "join_date", "end_date", "notes")
+    profile_fields = (
+        "first_name",
+        "last_name",
+        "phone",
+        "designation",
+        "join_date",
+        "end_date",
+        "notes",
+    )
     profile_updates = {k: data[k] for k in profile_fields if k in data}
     if profile_updates:
         profile, _ = EmployeeProfile.objects.get_or_create(

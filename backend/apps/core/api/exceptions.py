@@ -93,9 +93,7 @@ def _extract_message_and_details(
     if isinstance(response_data, dict):
         detail = response_data.get("detail")
         if detail is not None:
-            extras = {
-                k: v for k, v in response_data.items() if k not in ("detail", "code")
-            }
+            extras = {k: v for k, v in response_data.items() if k not in ("detail", "code")}
             return str(detail), extras
         return str(exc.default_detail), response_data
 
