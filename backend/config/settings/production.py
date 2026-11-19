@@ -15,6 +15,12 @@ COMPANY_EMAIL_DOMAIN = os.getenv("COMPANY_EMAIL_DOMAIN", "").strip()
 if not COMPANY_EMAIL_DOMAIN:
     raise RuntimeError("COMPANY_EMAIL_DOMAIN environment variable must be set in production.")
 
+COMPANY_EMAIL_DOMAIN = os.getenv("COMPANY_EMAIL_DOMAIN", "").strip()
+if not COMPANY_EMAIL_DOMAIN:
+    raise RuntimeError(
+        "COMPANY_EMAIL_DOMAIN environment variable must be set in production."
+    )
+
 # Fail loudly if Argon2 is unavailable in production
 if importlib.util.find_spec("argon2") is None:
     raise RuntimeError("argon2-cffi is required in production so Argon2PasswordHasher is active.")
