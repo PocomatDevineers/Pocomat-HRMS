@@ -45,3 +45,10 @@
 ## 11. Active Departments Are Globally Readable; Members Are Strictly Scoped
 - **Decision:** `GET /api/v1/departments` returns all active departments (`is_active=True`) to every authenticated role (admins also see archived departments). However, `GET /api/v1/departments/{id}/members` is strictly scoped: admins and managers of that department see all its members, members of that department see only their own membership, and non-members receive `403 permission_denied`.
 - **Rationale:** All staff need to view the company's organizational structure (e.g. for directory filters and future leave/project selectors), without exposing member rosters of departments they do not belong to or manage.
+
+## 12. Production Throttle Cache: Redis Over `DatabaseCache` (Fail-Open on Outage)
+- **Decision:** `config/settings/production.py` uses Django's built-in `RedisCache` (`REDIS_CACHE_URL`) for DRF rate limiting instead of `DatabaseCache`, and `FailOpenAnonRateThrottle` catches cache connectivity errors (logging a warning and allowing the request) rather than returning HTTP 500.
+- **Rationale:**
+  - `DatabaseCache` writes to PostgreSQL on every login/password-reset attempt, requires creating and periodically culling a cache table, and couples auth availability to DB write locks during brute-force spikes.
+  - `redis` is already in `pyproject.toml` for future Celery workers, provides native TTL expiration, and shares throttle counters cleanly across multiple WSGI/ASGI worker processes.
+  - Fail-open ensures a transient Redis outage does not lock employees out of logging in while still surfacing a warning in logs.
