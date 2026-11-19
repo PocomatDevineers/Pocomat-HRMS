@@ -258,7 +258,7 @@ SPECTACULAR_SETTINGS = {
 
 
 # Account identity & email configuration
-COMPANY_EMAIL_DOMAIN = os.getenv("COMPANY_EMAIL_DOMAIN", "pocomat.com")
+COMPANY_EMAIL_DOMAIN = os.getenv("COMPANY_EMAIL_DOMAIN", "").strip()
 EMPLOYEE_ID_PREFIX = os.getenv("EMPLOYEE_ID_PREFIX", "EMP")
 EMPLOYEE_ID_PADDING = int(os.getenv("EMPLOYEE_ID_PADDING", "4"))
 EMPLOYEE_ID_GENERATOR = os.getenv(
