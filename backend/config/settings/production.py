@@ -13,9 +13,15 @@ SECRET_KEY = os.environ["SECRET_KEY"]
 
 # Fail loudly if Argon2 is unavailable in production
 if importlib.util.find_spec("argon2") is None:
-    raise RuntimeError(
-        "argon2-cffi is required in production so Argon2PasswordHasher is active."
-    )
+    raise RuntimeError("argon2-cffi is required in production so Argon2PasswordHasher is active.")
+
+# Shared multi-worker cache for DRF throttling (login & password-reset rate limits)
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": os.getenv("REDIS_CACHE_URL", "redis://127.0.0.1:6379/1"),
+    }
+}
 
 # Security headers
 SECURE_BROWSER_XSS_FILTER = True
