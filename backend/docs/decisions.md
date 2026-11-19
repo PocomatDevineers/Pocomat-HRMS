@@ -41,3 +41,7 @@
 ## 10. Django 6.1 `MAILERS` Configuration
 - **Decision:** `development.py` and `test.py` configure `MAILERS` (`console.EmailBackend` / `locmem.EmailBackend`) instead of the deprecated `EMAIL_BACKEND` setting.
 - **Rationale:** Django 6.1 deprecates `EMAIL_BACKEND` (`RemovedInDjango2028Warning`); using `MAILERS` keeps the project warning-free.
+
+## 11. Active Departments Are Globally Readable; Members Are Strictly Scoped
+- **Decision:** `GET /api/v1/departments` returns all active departments (`is_active=True`) to every authenticated role (admins also see archived departments). However, `GET /api/v1/departments/{id}/members` is strictly scoped: admins and managers of that department see all its members, members of that department see only their own membership, and non-members receive `403 permission_denied`.
+- **Rationale:** All staff need to view the company's organizational structure (e.g. for directory filters and future leave/project selectors), without exposing member rosters of departments they do not belong to or manage.

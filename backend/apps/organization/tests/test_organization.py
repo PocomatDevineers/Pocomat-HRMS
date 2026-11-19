@@ -88,19 +88,26 @@ class TestRoleScoping:
         assert admin_list.status_code == 200
         assert admin_list.json()["count"] == 5
 
-        # 5. Department members scoping: manager sees all in ENG, only self (none) in OPS
+        # 5. Department members scoping:
+        # - manager sees all in ENG
+        # - manager (not a member of OPS) gets 403 on OPS
+        # - employee sees own membership in ENG, gets 403 on OPS (non-member)
         eng_members_as_mgr = mgr_client.get(f"/api/v1/departments/{eng.id}/members")
         assert eng_members_as_mgr.status_code == 200
         assert eng_members_as_mgr.json()["count"] == 2
 
         ops_members_as_mgr = mgr_client.get(f"/api/v1/departments/{ops.id}/members")
-        assert ops_members_as_mgr.status_code == 200
-        assert ops_members_as_mgr.json()["count"] == 0
+        assert ops_members_as_mgr.status_code == 403
+        assert ops_members_as_mgr.json()["error"]["code"] == "permission_denied"
 
         eng_members_as_emp = emp_client.get(f"/api/v1/departments/{eng.id}/members")
         assert eng_members_as_emp.status_code == 200
         assert eng_members_as_emp.json()["count"] == 1
         assert eng_members_as_emp.json()["results"][0]["user"]["id"] == str(eng_emp.id)
+
+        ops_members_as_emp = emp_client.get(f"/api/v1/departments/{ops.id}/members")
+        assert ops_members_as_emp.status_code == 403
+        assert ops_members_as_emp.json()["error"]["code"] == "permission_denied"
 
 
 @pytest.mark.django_db

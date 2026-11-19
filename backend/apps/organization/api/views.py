@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 
 from accounts.api.permissions import PasswordChangeNotRequired
 from accounts.models import User, UserRole
-from core.api import ErrorEnvelopeSerializer, IsAdminRole, get_client_ip
+from core.api import ErrorEnvelopeSerializer, IsAdminRole, PermissionDeniedAppError, get_client_ip
 from organization.api.filters import DepartmentFilter, DepartmentMembershipFilter
 from organization.api.serializers import (
     DepartmentArchiveRequestSerializer,
@@ -295,7 +295,13 @@ class DepartmentMemberListCreateView(generics.ListCreateAPIView):
             return base_qs
         if get_managed_department_ids(user).filter(department_id=department.id).exists():
             return base_qs
-        return base_qs.filter(user=user)
+        own_qs = base_qs.filter(user=user)
+        if not own_qs.exists():
+            raise PermissionDeniedAppError(
+                "You do not have permission to view members of this department.",
+                code="permission_denied",
+            )
+        return own_qs
 
     @extend_schema(
         tags=["Memberships"],
