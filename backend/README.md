@@ -67,6 +67,38 @@ uv run python manage.py flushexpiredtokens --settings=config.settings.production
 
 Not scheduled in Phase 1; in production, run daily via cron or a platform scheduler (e.g. `0 3 * * * cd /path/to/backend && uv run python manage.py flushexpiredtokens --settings=config.settings.production`).
 
+## Break-Glass Admin Recovery
+
+If no admin can log in (e.g. lost credentials or accidental lockout), recover access directly from the server using Django management commands — no public or unauthenticated recovery API endpoint exists.
+
+### Option A: Create an emergency admin account
+`createsuperuser` sets `role="admin"`, `is_active=True`, and `must_change_password=False`:
+
+```bash
+uv run python manage.py createsuperuser --settings=config.settings.production
+```
+
+### Option B: Reset an existing admin's password or reactivate them
+Reset password directly:
+
+```bash
+uv run python manage.py changepassword admin@your-domain.com --settings=config.settings.production
+```
+
+Or reactivate / restore `role="admin"` via `manage.py shell`:
+
+```bash
+uv run python manage.py shell --settings=config.settings.production -c "
+from accounts.models import User, UserRole
+u = User.objects.get(email='admin@your-domain.com')
+u.role = UserRole.ADMIN
+u.is_active = True
+u.save(update_fields=['role', 'is_active', 'updated_at'])
+"
+```
+
+After regaining access, deactivate or remove any temporary break-glass account and rotate credentials.
+
 ## Documentation
 - [API Conventions](docs/api-conventions.md)
 - [Architecture & Design Decisions](docs/decisions.md)
