@@ -97,3 +97,12 @@ def render_project_member_removed(*, project_name: str) -> tuple[str, str]:
     title = "Removed from project"
     message = f"You were removed from project '{project_name}'."
     return title, message
+
+
+def render_attendance_corrected(*, actor, attendance_date: date, status: str) -> tuple[str, str]:
+    name = _display_name(actor)
+    title = "Attendance updated"
+    message = (
+        f"{name} corrected your attendance for {attendance_date.isoformat()} (status: {status})."
+    )
+    return title, message

@@ -8,10 +8,11 @@ from django.db.models import Q
 
 from accounts.models import User
 from analytics.services.scope import AnalyticsScope
-from core.services import business_timezone, business_today
+from core.services import business_today
 from leave_request.models import LeaveRequest, LeaveRequestStatus
 from leave_request.services import get_working_dates
 from organization.models import DepartmentMembership
+from organization.services import get_employment_window
 from reports.models import DailyReport, ReportStatus
 
 
@@ -22,15 +23,6 @@ class ExpectedReportsResult:
     per_department: dict[UUID, dict]
     total_expected: int
     total_submitted: int
-
-
-def _employment_window(user: User) -> tuple[date, date | None]:
-    """Return `(join_date, end_date)` from EmployeeProfile; fallback to `user.created_at` date."""
-    profile = getattr(user, "profile", None)
-    if profile is not None and profile.join_date is not None:
-        return profile.join_date, profile.end_date
-    fallback_start = user.created_at.astimezone(business_timezone()).date()
-    return fallback_start, profile.end_date if profile is not None else None
 
 
 def _display_name(user: User) -> str:
@@ -190,7 +182,7 @@ def compute_expected_and_submitted(
     total_submitted = 0
 
     for user in users:
-        emp_start, emp_end = _employment_window(user)
+        emp_start, emp_end = get_employment_window(user)
         leave_dates = user_leave_dates[user.id]
         submitted_dates = user_submitted_dates[user.id]
         mems = user_memberships[user.id]

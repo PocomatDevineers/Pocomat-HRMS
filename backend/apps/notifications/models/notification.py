@@ -12,6 +12,7 @@ class NotificationType(models.TextChoices):
     LEAVE_CANCELLED = "leave_cancelled", "Leave Cancelled"
     PROJECT_MEMBER_ADDED = "project_member_added", "Project Member Added"
     PROJECT_MEMBER_REMOVED = "project_member_removed", "Project Member Removed"
+    ATTENDANCE_CORRECTED = "attendance_corrected", "Attendance Corrected"
 
 
 class Notification(UUIDTimestampedModel):

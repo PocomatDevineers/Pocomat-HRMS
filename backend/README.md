@@ -67,6 +67,14 @@ uv run python manage.py flushexpiredtokens --settings=config.settings.production
 
 Not scheduled in Phase 1; in production, run daily via cron or a platform scheduler (e.g. `0 3 * * * cd /path/to/backend && uv run python manage.py flushexpiredtokens --settings=config.settings.production`).
 
+To materialize `AttendanceDay` rows (including marking unpunched employees `absent` after `ATTENDANCE_ABSENT_CUTOFF_TIME`, default `12:00` `Asia/Kathmandu`) and finalize yesterday's punches:
+
+```bash
+uv run python manage.py recompute_attendance --daily --settings=config.settings.production
+```
+
+Recommended production schedule: run daily shortly after `ATTENDANCE_ABSENT_CUTOFF_TIME` (e.g. `15 12 * * *` in `Asia/Kathmandu`), covering yesterday and today (`--daily` is also the default when `--date-from`/`--date-to` are omitted).
+
 ## Break-Glass Admin Recovery
 
 If no admin can log in (e.g. lost credentials or accidental lockout), recover access directly from the server using Django management commands — no public or unauthenticated recovery API endpoint exists.

@@ -52,3 +52,7 @@
   - `DatabaseCache` writes to PostgreSQL on every login/password-reset attempt, requires creating and periodically culling a cache table, and couples auth availability to DB write locks during brute-force spikes.
   - `redis` is already in `pyproject.toml` for future Celery workers, provides native TTL expiration, and shares throttle counters cleanly across multiple WSGI/ASGI worker processes.
   - Fail-open ensures a transient Redis outage does not lock employees out of logging in while still surfacing a `WARNING` log (including the exception type). **Trade-off:** while the Redis cache is unreachable, login and password-reset endpoints have **no rate limiting** until Redis recovers; alert on `Throttle cache unavailable` warnings in production monitoring.
+
+## 13. Daily Attendance Recompute Schedule
+- **Decision:** Provide `python manage.py recompute_attendance --daily` (also the default when `--date-from`/`--date-to` are omitted) covering `yesterday .. today` in `Asia/Kathmandu`, and schedule it daily after `ATTENDANCE_ABSENT_CUTOFF_TIME` (default `12:00`, recommended cron `15 12 * * *` `Asia/Kathmandu`).
+- **Rationale:** Recomputing yesterday finalizes late-evening/cross-midnight punches, while recomputing today after the absent cutoff materializes `absent` rows for tracked employees with no punches without prematurely marking them absent earlier in the morning.

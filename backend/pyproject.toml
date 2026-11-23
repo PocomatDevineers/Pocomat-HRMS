@@ -55,4 +55,5 @@ known-first-party = [
     "leave_request",
     "notifications",
     "analytics",
+    "attendance",
 ]

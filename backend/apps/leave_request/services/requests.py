@@ -192,6 +192,13 @@ def submit_leave_request(
             reason="Auto-approved per policy",
             ip_address=ip_address,
         )
+        from attendance.services import recompute_attendance
+
+        recompute_attendance(
+            user_ids=[actor.id],
+            date_from=start_date,
+            date_to=end_date,
+        )
     else:
         title, message = render_leave_requested(
             requester=actor,
@@ -317,6 +324,14 @@ def decide_leave_request(
         related_object_type="leave_request",
         related_object_id=locked_req.id,
     )
+    if decision_obj.decision == LeaveDecisionChoice.APPROVED:
+        from attendance.services import recompute_attendance
+
+        recompute_attendance(
+            user_ids=[locked_req.requester_id],
+            date_from=locked_req.start_date,
+            date_to=locked_req.end_date,
+        )
     return decision_obj
 
 
@@ -398,5 +413,13 @@ def cancel_leave_request(
             actor=actor,
             related_object_type="leave_request",
             related_object_id=locked_req.id,
+        )
+    if before_status == LeaveRequestStatus.APPROVED:
+        from attendance.services import recompute_attendance
+
+        recompute_attendance(
+            user_ids=[locked_req.requester_id],
+            date_from=locked_req.start_date,
+            date_to=locked_req.end_date,
         )
     return locked_req

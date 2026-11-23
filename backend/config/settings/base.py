@@ -61,6 +61,7 @@ LOCAL_APPS = [
     "leave_request",
     "notifications",
     "analytics",
+    "attendance",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -277,6 +278,10 @@ SPECTACULAR_SETTINGS = {
             "name": "Analytics",
             "description": "Read-only HR, leave, report, project, and department analytics.",
         },
+        {
+            "name": "Attendance",
+            "description": "Attendance days, corrections, devices, mappings, and recomputation.",
+        },
     ],
     "ENUM_NAME_OVERRIDES": {
         "ProjectStatusEnum": "projects.models.ProjectStatus.choices",
@@ -285,6 +290,8 @@ SPECTACULAR_SETTINGS = {
         "LeaveRequestStatusEnum": "leave_request.models.LeaveRequestStatus.choices",
         "LeaveDecisionEnum": "leave_request.models.LeaveDecisionChoice.choices",
         "NotificationTypeEnum": "notifications.models.NotificationType.choices",
+        "AttendanceStatusEnum": "attendance.models.AttendanceStatus.choices",
+        "PunchSourceEnum": "attendance.models.PunchSource.choices",
     },
 }
 
@@ -337,6 +344,21 @@ ANALYTICS_REPORT_EXPECTED_ROLES = [
     for role in os.getenv("ANALYTICS_REPORT_EXPECTED_ROLES", "employee,intern,student").split(",")
     if role.strip()
 ]
+
+
+# Attendance configuration (placeholder defaults, all env-configurable)
+ATTENDANCE_TRACKED_ROLES = [
+    role.strip()
+    for role in os.getenv("ATTENDANCE_TRACKED_ROLES", "employee,intern,student").split(",")
+    if role.strip()
+]
+ATTENDANCE_WORK_START_TIME = os.getenv("ATTENDANCE_WORK_START_TIME", "10:00")
+ATTENDANCE_GRACE_MINUTES = int(os.getenv("ATTENDANCE_GRACE_MINUTES", "15"))
+ATTENDANCE_FULL_DAY_MINUTES = int(os.getenv("ATTENDANCE_FULL_DAY_MINUTES", "480"))
+ATTENDANCE_HALF_DAY_MINUTES = int(os.getenv("ATTENDANCE_HALF_DAY_MINUTES", "240"))
+ATTENDANCE_DEBOUNCE_SECONDS = int(os.getenv("ATTENDANCE_DEBOUNCE_SECONDS", "120"))
+ATTENDANCE_ABSENT_CUTOFF_TIME = os.getenv("ATTENDANCE_ABSENT_CUTOFF_TIME", "12:00")
+ATTENDANCE_MAX_RANGE_DAYS = int(os.getenv("ATTENDANCE_MAX_RANGE_DAYS", "366"))
 
 
 # Celery Configuration (preserved for future phases)
