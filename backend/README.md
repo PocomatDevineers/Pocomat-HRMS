@@ -1,0 +1,104 @@
+# Pocomat HRMS Backend (Phase 1: Foundation)
+
+Internal HRMS modular monolith built with Django, Django REST Framework, PostgreSQL, and `uv`.
+
+Phase 1 delivers:
+- **`core`**: UUID/timestamp base model, append-only `AuditLog`, date-effective `PolicySetting`, canonical error envelope, pagination, and `seed_dev_data` command.
+- **`accounts`**: Custom `User` (email login, HR roles), JWT auth with rotation/blacklisting, first-login password change enforcement, password reset, rate limiting, and admin user lifecycle API.
+- **`organization`**: `EmployeeProfile`, `Department`, `DepartmentMembership` (partial unique open-membership constraint), reusable scoping services (`get_managed_department_ids`, `get_visible_user_ids`, `can_manage_user`), and department/membership APIs.
+
+## Prerequisites
+- Python 3.13 (pinned in `.python-version`)
+- [uv](https://docs.astral.sh/uv/)
+- Docker Desktop (for local PostgreSQL via `docker-compose.yml`) or a local PostgreSQL 16 instance
+
+## Quick Start (Fresh Clone)
+
+From `HRMS/backend/`:
+
+```bash
+# 1. Start PostgreSQL
+docker compose up -d
+
+# 2. Configure environment variables
+cp .env.example .env
+
+# 3. Install pinned dependencies
+uv sync --locked
+
+# 4. Run database migrations
+uv run python manage.py migrate
+
+# 5. (Development only) Seed sample departments, admin, managers, employees, intern, student
+uv run python manage.py seed_dev_data
+
+# 6. Start the development server
+uv run python manage.py runserver
+```
+
+> **Note:** If you already run a local PostgreSQL server on port `5432`, either update `POSTGRES_*` in `.env` to point to it, or set `POSTGRES_PORT=5433` in `.env` before running `docker compose up -d`.
+
+## API Documentation
+- **Swagger UI:** http://127.0.0.1:8000/api/docs/
+- **ReDoc:** http://127.0.0.1:8000/api/redoc/
+- **OpenAPI Schema (JSON/YAML):** http://127.0.0.1:8000/api/schema/
+
+## Development Commands
+
+```bash
+# Lint & format check
+uv run ruff check .
+uv run ruff format --check .
+
+# Validate OpenAPI schema
+uv run python manage.py spectacular --validate --fail-on-warn --file /dev/null
+
+# Run test suite (requires PostgreSQL)
+uv run pytest
+```
+
+## Maintenance (Scheduled-Job Ready)
+
+To prune expired JWT `OutstandingToken` and `BlacklistedToken` rows (provided by `rest_framework_simplejwt.token_blacklist`):
+
+```bash
+uv run python manage.py flushexpiredtokens --settings=config.settings.production
+```
+
+Not scheduled in Phase 1; in production, run daily via cron or a platform scheduler (e.g. `0 3 * * * cd /path/to/backend && uv run python manage.py flushexpiredtokens --settings=config.settings.production`).
+
+## Break-Glass Admin Recovery
+
+If no admin can log in (e.g. lost credentials or accidental lockout), recover access directly from the server using Django management commands — no public or unauthenticated recovery API endpoint exists.
+
+### Option A: Create an emergency admin account
+`createsuperuser` sets `role="admin"`, `is_active=True`, and `must_change_password=False`:
+
+```bash
+uv run python manage.py createsuperuser --settings=config.settings.production
+```
+
+### Option B: Reset an existing admin's password or reactivate them
+Reset password directly:
+
+```bash
+uv run python manage.py changepassword admin@your-domain.com --settings=config.settings.production
+```
+
+Or reactivate / restore `role="admin"` via `manage.py shell`:
+
+```bash
+uv run python manage.py shell --settings=config.settings.production -c "
+from accounts.models import User, UserRole
+u = User.objects.get(email='admin@your-domain.com')
+u.role = UserRole.ADMIN
+u.is_active = True
+u.save(update_fields=['role', 'is_active', 'updated_at'])
+"
+```
+
+After regaining access, deactivate or remove any temporary break-glass account and rotate credentials.
+
+## Documentation
+- [API Conventions](docs/api-conventions.md)
+- [Architecture & Design Decisions](docs/decisions.md)

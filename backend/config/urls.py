@@ -7,21 +7,40 @@ from drf_spectacular.views import (
     SpectacularRedocView,
     SpectacularSwaggerView,
 )
+from rest_framework.permissions import AllowAny
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
-    path('api/', include('api.urls')),
-    # OpenAPI / Swagger Docs
-    path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
+    path("admin/", admin.site.urls),
+    # API v1
+    path("api/v1/", include("accounts.api.urls")),
+    path("api/v1/", include("organization.api.urls")),
+    path("api/v1/", include("projects.api.urls")),
+    path("api/v1/", include("reports.api.urls")),
+    path("api/v1/", include("leave_request.api.urls")),
+    path("api/v1/", include("notifications.api.urls")),
+    # OpenAPI schema & Swagger UI
     path(
-        'api/docs/',
-        SpectacularSwaggerView.as_view(url_name='schema'),
-        name='swagger-ui',
+        "api/schema/",
+        SpectacularAPIView.as_view(permission_classes=[AllowAny], authentication_classes=[]),
+        name="schema",
     ),
     path(
-        'api/redoc/',
-        SpectacularRedocView.as_view(url_name='schema'),
-        name='redoc',
+        "api/docs/",
+        SpectacularSwaggerView.as_view(
+            url_name="schema",
+            permission_classes=[AllowAny],
+            authentication_classes=[],
+        ),
+        name="swagger-ui",
+    ),
+    path(
+        "api/redoc/",
+        SpectacularRedocView.as_view(
+            url_name="schema",
+            permission_classes=[AllowAny],
+            authentication_classes=[],
+        ),
+        name="redoc",
     ),
 ]
 
