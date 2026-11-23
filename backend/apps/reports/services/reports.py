@@ -12,10 +12,17 @@ from core.api.exceptions import (
     ValidationAppError,
 )
 from core.services import business_today, record_audit
+from notifications.models import NotificationType
+from notifications.services import (
+    create_notification,
+    notify_many,
+    render_report_reviewed,
+    render_report_submitted,
+)
 from projects.models import Project
 from projects.services import is_active_project_member
 from reports.models import DailyReport, ReportReview, ReportReviewStatus, ReportStatus
-from reports.services.scope import can_review_report
+from reports.services.scope import can_review_report, get_report_reviewers
 
 
 def get_latest_review(report: DailyReport) -> ReportReview | None:
@@ -159,6 +166,16 @@ def create_report(
             },
             ip_address=ip_address,
         )
+        title, message = render_report_submitted(author=actor, report_date=report.report_date)
+        notify_many(
+            recipients=get_report_reviewers(report),
+            notification_type=NotificationType.REPORT_SUBMITTED,
+            title=title,
+            message=message,
+            actor=actor,
+            related_object_type="report",
+            related_object_id=report.id,
+        )
 
     return report
 
@@ -245,6 +262,16 @@ def submit_report(
         },
         ip_address=ip_address,
     )
+    title, message = render_report_submitted(author=actor, report_date=report.report_date)
+    notify_many(
+        recipients=get_report_reviewers(report),
+        notification_type=NotificationType.REPORT_SUBMITTED,
+        title=title,
+        message=message,
+        actor=actor,
+        related_object_type="report",
+        related_object_id=report.id,
+    )
     return report
 
 
@@ -306,5 +333,19 @@ def review_report(
         },
         reason=review.comment,
         ip_address=ip_address,
+    )
+    title, message = render_report_reviewed(
+        reviewer=actor,
+        report_date=report.report_date,
+        status=review.status,
+    )
+    create_notification(
+        recipient=report.author,
+        notification_type=NotificationType.REPORT_REVIEWED,
+        title=title,
+        message=message,
+        actor=actor,
+        related_object_type="report",
+        related_object_id=report.id,
     )
     return review

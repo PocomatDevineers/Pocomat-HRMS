@@ -17,6 +17,7 @@ urlpatterns = [
     path("api/v1/", include("projects.api.urls")),
     path("api/v1/", include("reports.api.urls")),
     path("api/v1/", include("leave_request.api.urls")),
+    path("api/v1/", include("notifications.api.urls")),
     # OpenAPI schema & Swagger UI
     path(
         "api/schema/",

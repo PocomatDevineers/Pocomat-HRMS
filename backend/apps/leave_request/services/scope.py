@@ -3,7 +3,44 @@ from django.db.models import Q, QuerySet
 from accounts.models import User, UserRole
 from core.api.exceptions import PermissionDeniedAppError
 from leave_request.models import LeaveRequest
+from organization.models import DepartmentMembership
 from organization.services import can_manage_user, get_managed_department_ids
+
+
+def get_leave_approvers(leave_request: LeaveRequest) -> list[User]:
+    """Return active users eligible to approve/reject `leave_request` (never the requester).
+
+    - If the requester is an Admin or an active department manager: all other active Admins.
+    - Otherwise: active department managers of any active department the requester belongs to;
+      if none exist, fall back to active Admins (excluding the requester).
+    """
+    requester = leave_request.requester
+    if requester.role == UserRole.ADMIN or get_managed_department_ids(requester).exists():
+        return list(
+            User.objects.filter(role=UserRole.ADMIN, is_active=True).exclude(pk=requester.pk)
+        )
+
+    requester_dept_ids = DepartmentMembership.objects.filter(
+        user=requester,
+        end_date__isnull=True,
+        department__is_active=True,
+    ).values_list("department_id", flat=True)
+
+    managers = list(
+        User.objects.filter(
+            is_active=True,
+            department_memberships__department_id__in=requester_dept_ids,
+            department_memberships__is_manager=True,
+            department_memberships__end_date__isnull=True,
+            department_memberships__department__is_active=True,
+        )
+        .exclude(pk=requester.pk)
+        .distinct()
+    )
+    if managers:
+        return managers
+
+    return list(User.objects.filter(role=UserRole.ADMIN, is_active=True).exclude(pk=requester.pk))
 
 
 def is_admin_or_manager(user: User) -> bool:

@@ -2,12 +2,47 @@ from django.db.models import Q, QuerySet
 
 from accounts.models import User, UserRole
 from core.api.exceptions import PermissionDeniedAppError
+from organization.models import DepartmentMembership
 from organization.services import (
     can_manage_user,
     get_managed_department_ids,
     get_visible_user_ids,
 )
 from reports.models import DailyReport
+
+
+def get_report_reviewers(report: DailyReport) -> list[User]:
+    """Return active users eligible to review `report` (never the author).
+
+    - If the author is an Admin: all other active Admins.
+    - Otherwise: active department managers of any active department the author
+      belongs to; if none exist, fall back to active Admins (excluding the author).
+    """
+    author = report.author
+    if author.role == UserRole.ADMIN:
+        return list(User.objects.filter(role=UserRole.ADMIN, is_active=True).exclude(pk=author.pk))
+
+    author_dept_ids = DepartmentMembership.objects.filter(
+        user=author,
+        end_date__isnull=True,
+        department__is_active=True,
+    ).values_list("department_id", flat=True)
+
+    managers = list(
+        User.objects.filter(
+            is_active=True,
+            department_memberships__department_id__in=author_dept_ids,
+            department_memberships__is_manager=True,
+            department_memberships__end_date__isnull=True,
+            department_memberships__department__is_active=True,
+        )
+        .exclude(pk=author.pk)
+        .distinct()
+    )
+    if managers:
+        return managers
+
+    return list(User.objects.filter(role=UserRole.ADMIN, is_active=True).exclude(pk=author.pk))
 
 
 def can_review_report(reviewer: User, report: DailyReport) -> bool:

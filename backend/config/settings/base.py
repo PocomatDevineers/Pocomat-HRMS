@@ -59,6 +59,7 @@ LOCAL_APPS = [
     "projects",
     "reports",
     "leave_request",
+    "notifications",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -267,6 +268,10 @@ SPECTACULAR_SETTINGS = {
             "name": "Leave",
             "description": "Leave types, balances, holidays, leave requests, and approvals.",
         },
+        {
+            "name": "Notifications",
+            "description": "In-app notifications, unread counters, and read state management.",
+        },
     ],
     "ENUM_NAME_OVERRIDES": {
         "ProjectStatusEnum": "projects.models.ProjectStatus.choices",
@@ -274,6 +279,7 @@ SPECTACULAR_SETTINGS = {
         "ReportReviewStatusEnum": "reports.models.ReportReviewStatus.choices",
         "LeaveRequestStatusEnum": "leave_request.models.LeaveRequestStatus.choices",
         "LeaveDecisionEnum": "leave_request.models.LeaveDecisionChoice.choices",
+        "NotificationTypeEnum": "notifications.models.NotificationType.choices",
     },
 }
 
@@ -313,6 +319,10 @@ LEAVE_WEEKLY_OFF_DAYS = [
     int(day.strip()) for day in os.getenv("LEAVE_WEEKLY_OFF_DAYS", "5").split(",") if day.strip()
 ]
 LEAVE_YEAR_START_MONTH = int(os.getenv("LEAVE_YEAR_START_MONTH", "1"))
+
+
+# Notifications configuration
+NOTIFICATION_RETENTION_DAYS = int(os.getenv("NOTIFICATION_RETENTION_DAYS", "90"))
 
 
 # Celery Configuration (preserved for future phases)

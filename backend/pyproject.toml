@@ -53,4 +53,5 @@ known-first-party = [
     "projects",
     "reports",
     "leave_request",
+    "notifications",
 ]

@@ -9,6 +9,12 @@ from core.api.exceptions import (
     ValidationAppError,
 )
 from core.services import record_audit
+from notifications.models import NotificationType
+from notifications.services import (
+    create_notification,
+    render_project_member_added,
+    render_project_member_removed,
+)
 from projects.models import Project, ProjectMember, ProjectMemberRole, ProjectStatus
 from projects.services.scope import can_manage_project
 
@@ -83,6 +89,19 @@ def add_project_member(
         },
         ip_address=ip_address,
     )
+    title, message = render_project_member_added(
+        project_name=project.name,
+        role_in_project=membership.role_in_project,
+    )
+    create_notification(
+        recipient=user,
+        notification_type=NotificationType.PROJECT_MEMBER_ADDED,
+        title=title,
+        message=message,
+        actor=actor,
+        related_object_type="project",
+        related_object_id=project.id,
+    )
     return membership
 
 
@@ -133,5 +152,15 @@ def remove_project_member(
             "left_at": membership.left_at.isoformat(),
         },
         ip_address=ip_address,
+    )
+    title, message = render_project_member_removed(project_name=project.name)
+    create_notification(
+        recipient=user,
+        notification_type=NotificationType.PROJECT_MEMBER_REMOVED,
+        title=title,
+        message=message,
+        actor=actor,
+        related_object_type="project",
+        related_object_id=project.id,
     )
     return membership

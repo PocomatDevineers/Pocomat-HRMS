@@ -8,6 +8,7 @@ from reports.services.reports import (
 )
 from reports.services.scope import (
     can_review_report,
+    get_report_reviewers,
     get_team_reports_queryset,
     get_visible_reports_queryset,
 )
@@ -17,6 +18,7 @@ __all__ = [
     "compute_review_status",
     "create_report",
     "get_latest_review",
+    "get_report_reviewers",
     "get_team_reports_queryset",
     "get_visible_reports_queryset",
     "review_report",

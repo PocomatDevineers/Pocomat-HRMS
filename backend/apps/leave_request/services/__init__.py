@@ -12,6 +12,7 @@ from leave_request.services.requests import (
 )
 from leave_request.services.scope import (
     can_decide_leave_request,
+    get_leave_approvers,
     get_team_leave_requests_queryset,
     get_visible_leave_requests_queryset,
     is_admin_or_manager,
@@ -34,6 +35,7 @@ __all__ = [
     "create_leave_type",
     "decide_leave_request",
     "delete_holiday",
+    "get_leave_approvers",
     "get_leave_year",
     "get_pending_days",
     "get_team_leave_requests_queryset",

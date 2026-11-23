@@ -22,7 +22,19 @@ from leave_request.models import (
 )
 from leave_request.services.balances import get_pending_days
 from leave_request.services.dates import calculate_working_days, get_leave_year
-from leave_request.services.scope import can_decide_leave_request, is_admin_or_manager
+from leave_request.services.scope import (
+    can_decide_leave_request,
+    get_leave_approvers,
+    is_admin_or_manager,
+)
+from notifications.models import NotificationType
+from notifications.services import (
+    create_notification,
+    notify_many,
+    render_leave_cancelled,
+    render_leave_decided,
+    render_leave_requested,
+)
 
 
 @transaction.atomic
@@ -180,6 +192,22 @@ def submit_leave_request(
             reason="Auto-approved per policy",
             ip_address=ip_address,
         )
+    else:
+        title, message = render_leave_requested(
+            requester=actor,
+            leave_type_name=leave_type.name,
+            start_date=start_date,
+            end_date=end_date,
+        )
+        notify_many(
+            recipients=get_leave_approvers(leave_request),
+            notification_type=NotificationType.LEAVE_REQUESTED,
+            title=title,
+            message=message,
+            actor=actor,
+            related_object_type="leave_request",
+            related_object_id=leave_request.id,
+        )
 
     return leave_request
 
@@ -272,6 +300,23 @@ def decide_leave_request(
         reason=decision_obj.comment,
         ip_address=ip_address,
     )
+    title, message = render_leave_decided(
+        decider=actor,
+        leave_type_name=locked_req.leave_type.name,
+        start_date=locked_req.start_date,
+        end_date=locked_req.end_date,
+        decision=decision_obj.decision,
+        comment=decision_obj.comment,
+    )
+    create_notification(
+        recipient=locked_req.requester,
+        notification_type=NotificationType.LEAVE_DECIDED,
+        title=title,
+        message=message,
+        actor=actor,
+        related_object_type="leave_request",
+        related_object_id=locked_req.id,
+    )
     return decision_obj
 
 
@@ -338,4 +383,20 @@ def cancel_leave_request(
         reason=(reason or "").strip(),
         ip_address=ip_address,
     )
+    if before_status in (LeaveRequestStatus.PENDING, LeaveRequestStatus.APPROVED):
+        title, message = render_leave_cancelled(
+            requester=actor,
+            leave_type_name=locked_req.leave_type.name,
+            start_date=locked_req.start_date,
+            end_date=locked_req.end_date,
+        )
+        notify_many(
+            recipients=get_leave_approvers(locked_req),
+            notification_type=NotificationType.LEAVE_CANCELLED,
+            title=title,
+            message=message,
+            actor=actor,
+            related_object_type="leave_request",
+            related_object_id=locked_req.id,
+        )
     return locked_req
