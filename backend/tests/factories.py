@@ -1,12 +1,20 @@
 from datetime import date
+from decimal import Decimal
 from itertools import count
+
+from django.utils import timezone
 
 from accounts.models import User, UserRole
 from core.models import PolicySetting
+from leave_request.models import Holiday, LeaveBalance, LeaveType
 from organization.models import Department, DepartmentMembership, EmployeeProfile
+from projects.models import Project, ProjectMember, ProjectMemberRole, ProjectStatus
+from reports.models import DailyReport, ReportReview, ReportReviewStatus, ReportStatus
 
 _user_seq = count(1)
 _dept_seq = count(1)
+_proj_seq = count(1)
+_lt_seq = count(1)
 
 
 def create_user(
@@ -101,3 +109,121 @@ def create_policy(
         effective_from=effective_from,
         created_by=created_by,
     )
+
+
+def create_project(
+    *,
+    created_by: User,
+    name: str | None = None,
+    description: str = "",
+    status: str = ProjectStatus.ACTIVE,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    department: Department | None = None,
+) -> Project:
+    seq = next(_proj_seq)
+    return Project.objects.create(
+        name=name or f"Project {seq}",
+        description=description,
+        status=status,
+        start_date=start_date or date(2026, 1, 1),
+        end_date=end_date,
+        department=department,
+        created_by=created_by,
+    )
+
+
+def create_project_member(
+    *,
+    project: Project,
+    user: User,
+    role_in_project: str = ProjectMemberRole.MEMBER,
+    joined_at=None,
+    left_at=None,
+) -> ProjectMember:
+    return ProjectMember.objects.create(
+        project=project,
+        user=user,
+        role_in_project=role_in_project,
+        joined_at=joined_at or timezone.now(),
+        left_at=left_at,
+    )
+
+
+def create_daily_report(
+    *,
+    author: User,
+    report_date: date,
+    content: str = "Completed assigned tasks for the day.",
+    project: Project | None = None,
+    status: str = ReportStatus.DRAFT,
+    submitted_at=None,
+) -> DailyReport:
+    if status == ReportStatus.SUBMITTED and submitted_at is None:
+        submitted_at = timezone.now()
+    return DailyReport.objects.create(
+        author=author,
+        report_date=report_date,
+        content=content,
+        project=project,
+        status=status,
+        submitted_at=submitted_at,
+    )
+
+
+def create_report_review(
+    *,
+    report: DailyReport,
+    reviewer: User,
+    status: str = ReportReviewStatus.APPROVED,
+    comment: str = "",
+    reviewed_at=None,
+) -> ReportReview:
+    return ReportReview.objects.create(
+        report=report,
+        reviewer=reviewer,
+        status=status,
+        comment=comment,
+        reviewed_at=reviewed_at or timezone.now(),
+    )
+
+
+def create_leave_type(
+    *,
+    name: str | None = None,
+    code: str | None = None,
+    is_paid: bool = True,
+    tracks_balance: bool = True,
+    requires_approval: bool = True,
+    is_active: bool = True,
+) -> LeaveType:
+    seq = next(_lt_seq)
+    return LeaveType.objects.create(
+        name=name or f"Leave Type {seq}",
+        code=code or f"LT{seq}",
+        is_paid=is_paid,
+        tracks_balance=tracks_balance,
+        requires_approval=requires_approval,
+        is_active=is_active,
+    )
+
+
+def create_leave_balance(
+    *,
+    user: User,
+    leave_type: LeaveType,
+    year: int,
+    allocated_days: Decimal = Decimal("12.0"),
+    used_days: Decimal = Decimal("0.0"),
+) -> LeaveBalance:
+    return LeaveBalance.objects.create(
+        user=user,
+        leave_type=leave_type,
+        year=year,
+        allocated_days=allocated_days,
+        used_days=used_days,
+    )
+
+
+def create_holiday(*, holiday_date: date, name: str = "Public Holiday") -> Holiday:
+    return Holiday.objects.create(date=holiday_date, name=name)
