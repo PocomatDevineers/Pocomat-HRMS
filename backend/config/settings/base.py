@@ -60,6 +60,7 @@ LOCAL_APPS = [
     "reports",
     "leave_request",
     "notifications",
+    "analytics",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -272,6 +273,10 @@ SPECTACULAR_SETTINGS = {
             "name": "Notifications",
             "description": "In-app notifications, unread counters, and read state management.",
         },
+        {
+            "name": "Analytics",
+            "description": "Read-only HR, leave, report, project, and department analytics.",
+        },
     ],
     "ENUM_NAME_OVERRIDES": {
         "ProjectStatusEnum": "projects.models.ProjectStatus.choices",
@@ -323,6 +328,15 @@ LEAVE_YEAR_START_MONTH = int(os.getenv("LEAVE_YEAR_START_MONTH", "1"))
 
 # Notifications configuration
 NOTIFICATION_RETENTION_DAYS = int(os.getenv("NOTIFICATION_RETENTION_DAYS", "90"))
+
+
+# Analytics configuration
+ANALYTICS_MAX_RANGE_DAYS = int(os.getenv("ANALYTICS_MAX_RANGE_DAYS", "366"))
+ANALYTICS_REPORT_EXPECTED_ROLES = [
+    role.strip()
+    for role in os.getenv("ANALYTICS_REPORT_EXPECTED_ROLES", "employee,intern,student").split(",")
+    if role.strip()
+]
 
 
 # Celery Configuration (preserved for future phases)
