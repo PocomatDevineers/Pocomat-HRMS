@@ -1,0 +1,341 @@
+from datetime import date
+from decimal import Decimal
+
+from django.conf import settings
+from django.db import transaction
+from django.utils import timezone
+
+from accounts.models import User
+from core.api.exceptions import (
+    ConflictAppError,
+    PermissionDeniedAppError,
+    ValidationAppError,
+)
+from core.services import business_today, record_audit
+from leave_request.models import (
+    LeaveBalance,
+    LeaveDecision,
+    LeaveDecisionChoice,
+    LeaveRequest,
+    LeaveRequestStatus,
+    LeaveType,
+)
+from leave_request.services.balances import get_pending_days
+from leave_request.services.dates import calculate_working_days, get_leave_year
+from leave_request.services.scope import can_decide_leave_request, is_admin_or_manager
+
+
+@transaction.atomic
+def submit_leave_request(
+    *,
+    actor: User,
+    leave_type: LeaveType,
+    start_date: date,
+    end_date: date,
+    is_half_day: bool = False,
+    reason: str = "",
+    ip_address: str | None = None,
+) -> LeaveRequest:
+    """Create and submit a leave request with atomic balance reservation and overlap checks."""
+    if not leave_type.is_active:
+        raise ValidationAppError(
+            "This leave type is inactive and cannot be requested.",
+            code="leave_type_inactive",
+        )
+
+    if end_date < start_date:
+        raise ValidationAppError(
+            "End date cannot be earlier than start date.",
+            code="invalid_date_range",
+            details={"end_date": ["End date must be on or after start date."]},
+        )
+
+    if is_half_day and start_date != end_date:
+        raise ValidationAppError(
+            "Half-day leave is only valid when start_date equals end_date.",
+            code="invalid_half_day",
+            details={"is_half_day": ["Half-day leave requires start_date == end_date."]},
+        )
+
+    start_year = get_leave_year(start_date)
+    end_year = get_leave_year(end_date)
+    if start_year != end_year:
+        raise ValidationAppError(
+            "Leave request cannot cross a leave-year boundary; submit separate requests per leave year.",
+            code="leave_request_crosses_year",
+        )
+
+    today = business_today()
+    max_backdate = int(getattr(settings, "LEAVE_MAX_BACKDATE_DAYS", 7))
+    if (today - start_date).days > max_backdate:
+        raise ValidationAppError(
+            f"Leave start date cannot be more than {max_backdate} days in the past.",
+            code="leave_backdate_limit_exceeded",
+            details={"start_date": [f"Cannot backdate more than {max_backdate} days."]},
+        )
+
+    days_count = calculate_working_days(start_date, end_date, is_half_day=is_half_day)
+
+    # Lock existing pending/approved requests for this requester to prevent concurrent overlap races
+    has_overlap = (
+        LeaveRequest.objects.select_for_update()
+        .filter(
+            requester=actor,
+            status__in=[LeaveRequestStatus.PENDING, LeaveRequestStatus.APPROVED],
+            start_date__lte=end_date,
+            end_date__gte=start_date,
+        )
+        .exists()
+    )
+    if has_overlap:
+        raise ConflictAppError(
+            "You already have an overlapping pending or approved leave request.",
+            code="leave_request_overlap",
+        )
+
+    self_approval_enabled = bool(
+        getattr(settings, "LEAVE_SELF_APPROVAL_FOR_ADMINS_AND_MANAGERS", True)
+    )
+    auto_approve = (not leave_type.requires_approval) or (
+        self_approval_enabled and is_admin_or_manager(actor)
+    )
+
+    balance = None
+    if leave_type.tracks_balance:
+        balance = (
+            LeaveBalance.objects.select_for_update()
+            .filter(user=actor, leave_type=leave_type, year=start_year)
+            .first()
+        )
+        if balance is None:
+            raise ValidationAppError(
+                "No leave balance allocated for this leave type and year.",
+                code="insufficient_leave_balance",
+            )
+        pending_days = get_pending_days(actor, leave_type, start_year)
+        available_days = balance.allocated_days - balance.used_days - pending_days
+        if days_count > available_days:
+            raise ValidationAppError(
+                "Insufficient leave balance.",
+                code="insufficient_leave_balance",
+                details={
+                    "available_days": str(available_days),
+                    "requested_days": str(days_count),
+                },
+            )
+        if auto_approve:
+            balance.used_days += days_count
+            balance.save(update_fields=["used_days", "updated_at"])
+
+    initial_status = LeaveRequestStatus.APPROVED if auto_approve else LeaveRequestStatus.PENDING
+    leave_request = LeaveRequest.objects.create(
+        requester=actor,
+        leave_type=leave_type,
+        start_date=start_date,
+        end_date=end_date,
+        is_half_day=is_half_day,
+        reason=(reason or "").strip(),
+        status=initial_status,
+        days_count=days_count,
+        leave_year=start_year,
+    )
+
+    record_audit(
+        actor=actor,
+        action="leave_request.submitted",
+        target_type="LeaveRequest",
+        target_id=leave_request.id,
+        before=None,
+        after={
+            "leave_type_id": str(leave_type.id),
+            "start_date": start_date.isoformat(),
+            "end_date": end_date.isoformat(),
+            "is_half_day": is_half_day,
+            "days_count": str(days_count),
+            "leave_year": start_year,
+            "status": leave_request.status,
+        },
+        reason=leave_request.reason,
+        ip_address=ip_address,
+    )
+
+    if auto_approve:
+        decision = LeaveDecision.objects.create(
+            leave_request=leave_request,
+            decider=actor,
+            decision=LeaveDecisionChoice.APPROVED,
+            comment="Auto-approved",
+            decided_at=timezone.now(),
+        )
+        record_audit(
+            actor=actor,
+            action="leave_request.auto_approved",
+            target_type="LeaveRequest",
+            target_id=leave_request.id,
+            before={"status": LeaveRequestStatus.PENDING},
+            after={
+                "status": LeaveRequestStatus.APPROVED,
+                "decision_id": str(decision.id),
+            },
+            reason="Auto-approved per policy",
+            ip_address=ip_address,
+        )
+
+    return leave_request
+
+
+@transaction.atomic
+def decide_leave_request(
+    *,
+    actor: User,
+    leave_request: LeaveRequest,
+    decision: str,
+    comment: str = "",
+    ip_address: str | None = None,
+) -> LeaveDecision:
+    """Approve or reject a pending leave request atomically, updating balance on approval."""
+    locked_req = (
+        LeaveRequest.objects.select_for_update()
+        .select_related("requester", "leave_type")
+        .get(pk=leave_request.pk)
+    )
+
+    if not can_decide_leave_request(actor, locked_req):
+        raise PermissionDeniedAppError(
+            "You are not authorized to decide this leave request.",
+            code="cannot_decide_leave_request",
+        )
+
+    if locked_req.status != LeaveRequestStatus.PENDING:
+        raise ConflictAppError(
+            "Only pending leave requests can be decided.",
+            code="leave_request_already_decided",
+        )
+
+    if decision not in LeaveDecisionChoice.values:
+        raise ValidationAppError(
+            "Invalid decision.",
+            code="invalid_decision",
+            details={
+                "decision": [f"Decision must be one of: {', '.join(LeaveDecisionChoice.values)}."]
+            },
+        )
+
+    before_status = locked_req.status
+    if decision == LeaveDecisionChoice.APPROVED:
+        if locked_req.leave_type.tracks_balance:
+            balance = (
+                LeaveBalance.objects.select_for_update()
+                .filter(
+                    user=locked_req.requester,
+                    leave_type=locked_req.leave_type,
+                    year=locked_req.leave_year,
+                )
+                .first()
+            )
+            if (
+                balance is None
+                or (balance.used_days + locked_req.days_count) > balance.allocated_days
+            ):
+                raise ConflictAppError(
+                    "Insufficient leave balance to approve this request.",
+                    code="insufficient_leave_balance",
+                )
+            balance.used_days += locked_req.days_count
+            balance.save(update_fields=["used_days", "updated_at"])
+        locked_req.status = LeaveRequestStatus.APPROVED
+    else:
+        locked_req.status = LeaveRequestStatus.REJECTED
+
+    locked_req.save(update_fields=["status", "updated_at"])
+
+    decision_obj = LeaveDecision.objects.create(
+        leave_request=locked_req,
+        decider=actor,
+        decision=decision,
+        comment=(comment or "").strip(),
+        decided_at=timezone.now(),
+    )
+
+    record_audit(
+        actor=actor,
+        action="leave_request.decided",
+        target_type="LeaveRequest",
+        target_id=locked_req.id,
+        before={"status": before_status},
+        after={
+            "status": locked_req.status,
+            "decision_id": str(decision_obj.id),
+            "decision": decision_obj.decision,
+            "decider_id": str(actor.id),
+        },
+        reason=decision_obj.comment,
+        ip_address=ip_address,
+    )
+    return decision_obj
+
+
+@transaction.atomic
+def cancel_leave_request(
+    *,
+    actor: User,
+    leave_request: LeaveRequest,
+    reason: str = "",
+    ip_address: str | None = None,
+) -> LeaveRequest:
+    """Cancel a leave request (requester only) and restore balance if already approved."""
+    locked_req = (
+        LeaveRequest.objects.select_for_update()
+        .select_related("requester", "leave_type")
+        .get(pk=leave_request.pk)
+    )
+
+    if locked_req.requester_id != actor.pk:
+        raise PermissionDeniedAppError(
+            "Only the requester may cancel this leave request.",
+            code="not_leave_requester",
+        )
+
+    before_status = locked_req.status
+    if before_status == LeaveRequestStatus.PENDING:
+        pass
+    elif before_status == LeaveRequestStatus.APPROVED:
+        if locked_req.start_date <= business_today():
+            raise ConflictAppError(
+                "Approved leave requests can only be cancelled before their start date.",
+                code="leave_request_cannot_cancel",
+            )
+    else:
+        raise ConflictAppError(
+            "Only pending or future approved leave requests can be cancelled.",
+            code="leave_request_cannot_cancel",
+        )
+
+    if before_status == LeaveRequestStatus.APPROVED and locked_req.leave_type.tracks_balance:
+        balance = (
+            LeaveBalance.objects.select_for_update()
+            .filter(
+                user=locked_req.requester,
+                leave_type=locked_req.leave_type,
+                year=locked_req.leave_year,
+            )
+            .first()
+        )
+        if balance is not None:
+            balance.used_days = max(Decimal("0.0"), balance.used_days - locked_req.days_count)
+            balance.save(update_fields=["used_days", "updated_at"])
+
+    locked_req.status = LeaveRequestStatus.CANCELLED
+    locked_req.save(update_fields=["status", "updated_at"])
+
+    record_audit(
+        actor=actor,
+        action="leave_request.cancelled",
+        target_type="LeaveRequest",
+        target_id=locked_req.id,
+        before={"status": before_status},
+        after={"status": LeaveRequestStatus.CANCELLED},
+        reason=(reason or "").strip(),
+        ip_address=ip_address,
+    )
+    return locked_req

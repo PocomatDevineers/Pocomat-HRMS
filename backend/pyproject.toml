@@ -38,11 +38,19 @@ addopts = "--strict-markers -ra"
 [tool.ruff]
 target-version = "py313"
 line-length = 100
-exclude = ["**/migrations/*.py", ".venv", "apps/leave_request"]
+exclude = ["**/migrations/*.py", ".venv"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 ignore = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["config", "core", "accounts", "organization", "leave_request"]
+known-first-party = [
+    "config",
+    "core",
+    "accounts",
+    "organization",
+    "projects",
+    "reports",
+    "leave_request",
+]

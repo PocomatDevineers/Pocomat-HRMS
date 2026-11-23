@@ -56,6 +56,8 @@ LOCAL_APPS = [
     "core",
     "accounts",
     "organization",
+    "projects",
+    "reports",
     "leave_request",
 ]
 
@@ -253,7 +255,26 @@ SPECTACULAR_SETTINGS = {
         {"name": "Users", "description": "User directory and admin account lifecycle management."},
         {"name": "Departments", "description": "Department directory and lifecycle management."},
         {"name": "Memberships", "description": "Department membership and manager assignments."},
+        {
+            "name": "Projects",
+            "description": "Project directory, lifecycle, and project membership management.",
+        },
+        {
+            "name": "Reports",
+            "description": "Daily work reports, submission, and manager/admin reviews.",
+        },
+        {
+            "name": "Leave",
+            "description": "Leave types, balances, holidays, leave requests, and approvals.",
+        },
     ],
+    "ENUM_NAME_OVERRIDES": {
+        "ProjectStatusEnum": "projects.models.ProjectStatus.choices",
+        "ReportStatusEnum": "reports.models.ReportStatus.choices",
+        "ReportReviewStatusEnum": "reports.models.ReportReviewStatus.choices",
+        "LeaveRequestStatusEnum": "leave_request.models.LeaveRequestStatus.choices",
+        "LeaveDecisionEnum": "leave_request.models.LeaveDecisionChoice.choices",
+    },
 }
 
 
@@ -271,6 +292,27 @@ PASSWORD_RESET_URL_TEMPLATE = os.getenv(
     "PASSWORD_RESET_URL_TEMPLATE",
     "http://localhost:3000/reset-password?uid={uid}&token={token}",
 )
+
+
+# Daily Reports configuration
+REPORT_EDIT_CUTOFF_DAYS = int(os.getenv("REPORT_EDIT_CUTOFF_DAYS", "2"))
+REPORT_BACKFILL_WINDOW_DAYS = int(os.getenv("REPORT_BACKFILL_WINDOW_DAYS", "7"))
+REPORT_REVIEW_MANDATORY = os.getenv("REPORT_REVIEW_MANDATORY", "True").lower() in (
+    "true",
+    "1",
+    "yes",
+)
+
+
+# Leave configuration
+LEAVE_SELF_APPROVAL_FOR_ADMINS_AND_MANAGERS = os.getenv(
+    "LEAVE_SELF_APPROVAL_FOR_ADMINS_AND_MANAGERS", "True"
+).lower() in ("true", "1", "yes")
+LEAVE_MAX_BACKDATE_DAYS = int(os.getenv("LEAVE_MAX_BACKDATE_DAYS", "7"))
+LEAVE_WEEKLY_OFF_DAYS = [
+    int(day.strip()) for day in os.getenv("LEAVE_WEEKLY_OFF_DAYS", "5").split(",") if day.strip()
+]
+LEAVE_YEAR_START_MONTH = int(os.getenv("LEAVE_YEAR_START_MONTH", "1"))
 
 
 # Celery Configuration (preserved for future phases)
