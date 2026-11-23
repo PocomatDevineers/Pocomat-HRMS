@@ -1,0 +1,54 @@
+# Architecture & Design Decisions (Phase 1)
+
+## 1. Built Inside Existing `HRMS/backend/` Monorepo
+- **Decision:** Build Phase 1 inside the existing `HRMS/backend/` directory and keep the existing `apps/leave_request/` scaffold and `config/celery.py` untouched.
+- **Rationale:** Another developer is building the leave module in this repository. Preserving `apps/leave_request/` avoids merge conflicts while giving them clean, stable boundaries (`accounts`, `organization`, `core`) to depend on.
+
+## 2. Clean Service Layer & Cross-App Boundaries
+- **Decision:** Views only handle HTTP parsing/serialization/status codes; all domain mutations and queries live in `apps/<domain>/services/`.
+- **Boundary rules:**
+  - `core` has no model-level imports of `accounts` or `organization` (references `settings.AUTH_USER_MODEL` lazily).
+  - `accounts.models` has no dependency on `organization.models`.
+  - `organization.services.scope` exposes `get_managed_department_ids`, `get_visible_user_ids`, and `can_manage_user` as the single source of truth for future modules (e.g., `leave_request`).
+
+## 3. Manager Is Derived From Membership, Not a Role
+- **Decision:** `User.role` is strictly `admin | employee | intern | student`. Management authority is derived solely from open `DepartmentMembership` rows where `is_manager=True` in active departments.
+- **Rationale:** Allows a user to manage multiple departments, allows multiple managers in one department, and preserves full historical auditability when management changes.
+
+## 4. `DELETE /api/v1/departments/{id}/members/{membership_id}` Closes Membership
+- **Decision:** `DELETE` on a membership sets `end_date` (defaulting to today in `Asia/Kathmandu`) and returns `200 OK` with the updated membership payload rather than `204` or hard-deleting the row.
+- **Rationale:** Satisfies the "no hard deletes for history" rule while giving the Next.js frontend the persisted `end_date` immediately.
+
+## 5. Immediate Deactivation via Per-Request `is_active` Check
+- **Decision:** `ActiveUserJWTAuthentication` checks `user.is_active` against PostgreSQL on every request, returning `401` with `error.code = "account_inactive"`.
+- **Rationale:** For a 30-100 person internal HRMS, a single indexed PK lookup per request is negligible in latency and guarantees that revoking a user immediately invalidates all existing access tokens without waiting for the 15-minute expiry.
+
+## 6. No Trailing Slashes on `/api/v1/` Routes
+- **Decision:** Endpoints under `/api/v1/` omit trailing slashes (matching the specification: `auth/login`, `me`, `users`, `users/{id}`, etc.).
+- **Rationale:** Avoids 301 redirect pitfalls on `POST`/`PATCH`/`DELETE` requests from Next.js `fetch`/Axios clients.
+
+## 7. PostgreSQL-Backed Test Suite
+- **Decision:** `config/settings/test.py` runs tests against PostgreSQL rather than SQLite.
+- **Rationale:** Phase 1 relies on PostgreSQL-enforced constraints (case-insensitive functional unique indexes on `Lower(email)`, `Lower(name)`, `Lower(code)`, partial unique index on open memberships, and check constraints). Testing against PostgreSQL ensures these constraints are actually exercised.
+
+## 8. Plain Python Test Factories & Built-in DRF Throttling
+- **Decision:** Test factories are implemented as lightweight typed functions in `tests/factories.py`, and rate limiting uses DRF's built-in `AnonRateThrottle` (`login` and `password_reset` scopes).
+- **Rationale:** Avoids adding unrequested third-party dependencies while keeping tests concise and rate limits configurable via environment variables.
+
+## 9. Argon2 Password Hashing with Graceful Fallback
+- **Decision:** `argon2-cffi` is installed and `Argon2PasswordHasher` is placed first in `PASSWORD_HASHERS` when `argon2` is importable, falling back to Django's default `PBKDF2PasswordHasher` otherwise.
+
+## 10. Django 6.1 `MAILERS` Configuration
+- **Decision:** `development.py` and `test.py` configure `MAILERS` (`console.EmailBackend` / `locmem.EmailBackend`) instead of the deprecated `EMAIL_BACKEND` setting.
+- **Rationale:** Django 6.1 deprecates `EMAIL_BACKEND` (`RemovedInDjango2028Warning`); using `MAILERS` keeps the project warning-free.
+
+## 11. Active Departments Are Globally Readable; Members Are Strictly Scoped
+- **Decision:** `GET /api/v1/departments` returns all active departments (`is_active=True`) to every authenticated role (admins also see archived departments). However, `GET /api/v1/departments/{id}/members` is strictly scoped: admins and managers of that department see all its members, members of that department see only their own membership, and non-members receive `403 permission_denied`.
+- **Rationale:** All staff need to view the company's organizational structure (e.g. for directory filters and future leave/project selectors), without exposing member rosters of departments they do not belong to or manage.
+
+## 12. Production Throttle Cache: Redis Over `DatabaseCache` (Fail-Open on Outage)
+- **Decision:** `config/settings/production.py` uses Django's built-in `RedisCache` (`REDIS_CACHE_URL`) for DRF rate limiting instead of `DatabaseCache`, and `FailOpenAnonRateThrottle` catches cache connectivity errors (logging a warning and allowing the request) rather than returning HTTP 500.
+- **Rationale:**
+  - `DatabaseCache` writes to PostgreSQL on every login/password-reset attempt, requires creating and periodically culling a cache table, and couples auth availability to DB write locks during brute-force spikes.
+  - `redis` is already in `pyproject.toml` for future Celery workers, provides native TTL expiration, and shares throttle counters cleanly across multiple WSGI/ASGI worker processes.
+  - Fail-open ensures a transient Redis outage does not lock employees out of logging in while still surfacing a `WARNING` log (including the exception type). **Trade-off:** while the Redis cache is unreachable, login and password-reset endpoints have **no rate limiting** until Redis recovers; alert on `Throttle cache unavailable` warnings in production monitoring.

@@ -14,3 +14,9 @@ wheels/
 .env
 media/
 staticfiles/
+
+# Test & lint caches
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
