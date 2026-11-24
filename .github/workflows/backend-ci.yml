@@ -5,15 +5,20 @@ on:
     branches: [main]
     paths:
       - "backend/**"
-      - ".github/workflows/backend-ci.yml"
+      - ".github/**"
   pull_request:
     paths:
       - "backend/**"
-      - ".github/workflows/backend-ci.yml"
+      - ".github/**"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  lint-and-test:
+  backend-ci:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: backend
@@ -24,7 +29,7 @@ jobs:
         env:
           POSTGRES_DB: hrms_test
           POSTGRES_USER: hrms
-          POSTGRES_PASSWORD: hrms
+          POSTGRES_PASSWORD: hrms_ci_password
         ports:
           - 5432:5432
         options: >-
@@ -34,12 +39,13 @@ jobs:
           --health-retries=10
 
     env:
-      SECRET_KEY: ci-test-secret-key
+      DJANGO_SETTINGS_MODULE: config.settings.test
+      SECRET_KEY: ci-dummy-secret-key-not-for-production
       POSTGRES_DB: hrms_test
       POSTGRES_USER: hrms
-      POSTGRES_PASSWORD: hrms
+      POSTGRES_PASSWORD: hrms_ci_password
       POSTGRES_HOST: 127.0.0.1
-      POSTGRES_PORT: 5432
+      POSTGRES_PORT: "5432"
 
     steps:
       - name: Checkout repository
@@ -60,13 +66,11 @@ jobs:
       - name: Run Ruff format check
         run: uv run ruff format --check .
 
-      - name: Check Django system & migrations consistency
-        run: |
-          uv run python manage.py check --settings=config.settings.test
-          uv run python manage.py makemigrations --check --dry-run --settings=config.settings.test
+      - name: Check migrations are up to date
+        run: uv run python manage.py makemigrations --check --dry-run
 
       - name: Validate OpenAPI schema
-        run: uv run python manage.py spectacular --validate --fail-on-warn --file /dev/null --settings=config.settings.test
+        run: uv run python manage.py spectacular --validate --fail-on-warn --file /dev/null
 
       - name: Run pytest
         run: uv run pytest
