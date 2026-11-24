@@ -1,19 +1,43 @@
 from django.contrib import admin
 
-from leave_request.models import Holiday, LeaveBalance, LeaveDecision, LeaveRequest, LeaveType
+from leave_request.models import (
+    Holiday,
+    LeaveBalance,
+    LeaveDecision,
+    LeaveRequest,
+    LeaveRequestAllocation,
+    LeaveType,
+)
 
 
 @admin.register(LeaveType)
 class LeaveTypeAdmin(admin.ModelAdmin):
-    list_display = ("code", "name", "is_paid", "tracks_balance", "requires_approval", "is_active")
-    list_filter = ("is_paid", "tracks_balance", "requires_approval", "is_active")
+    list_display = (
+        "code",
+        "name",
+        "monthly_allowance",
+        "carries_over",
+        "carry_over_max_days",
+        "is_paid",
+        "tracks_balance",
+        "requires_approval",
+        "is_active",
+    )
+    list_filter = ("carries_over", "is_paid", "tracks_balance", "requires_approval", "is_active")
     search_fields = ("code", "name")
 
 
 @admin.register(LeaveBalance)
 class LeaveBalanceAdmin(admin.ModelAdmin):
-    list_display = ("user", "leave_type", "year", "allocated_days", "used_days")
-    list_filter = ("year", "leave_type")
+    list_display = (
+        "user",
+        "leave_type",
+        "period_start",
+        "carried_in_days",
+        "allocated_days",
+        "used_days",
+    )
+    list_filter = ("period_start", "leave_type")
     search_fields = ("user__email", "user__employee_id")
 
 
@@ -34,8 +58,14 @@ class LeaveRequestAdmin(admin.ModelAdmin):
         "days_count",
         "status",
     )
-    list_filter = ("status", "leave_type", "leave_year")
+    list_filter = ("status", "leave_type")
     search_fields = ("requester__email", "requester__employee_id", "reason")
+
+
+@admin.register(LeaveRequestAllocation)
+class LeaveRequestAllocationAdmin(admin.ModelAdmin):
+    list_display = ("leave_request", "leave_balance", "days")
+    search_fields = ("leave_request__requester__email", "leave_request__requester__employee_id")
 
 
 @admin.register(LeaveDecision)

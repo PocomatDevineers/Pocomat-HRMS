@@ -8,7 +8,6 @@ from django.utils import timezone
 from accounts.models import UserRole
 from core.services import business_today
 from leave_request.models import LeaveRequest, LeaveRequestStatus
-from leave_request.services import get_leave_year
 from projects.models import ProjectStatus
 from reports.models import ReportReviewStatus, ReportStatus
 from tests.factories import (
@@ -159,7 +158,6 @@ class TestAnalyticsExpectedReportsAndAggregates:
             reason="SECRET_LEAVE_REASON_TEXT",
             status=LeaveRequestStatus.APPROVED,
             days_count=Decimal("1.0"),
-            leave_year=get_leave_year(tuesday),
         )
         LeaveRequest.objects.create(
             requester=emp_full,
@@ -170,7 +168,6 @@ class TestAnalyticsExpectedReportsAndAggregates:
             reason="SECRET_HALF_DAY_REASON",
             status=LeaveRequestStatus.APPROVED,
             days_count=Decimal("0.5"),
-            leave_year=get_leave_year(thursday),
         )
         r_mon = create_daily_report(
             author=emp_full,
@@ -334,7 +331,6 @@ class TestAnalyticsExpectedReportsAndAggregates:
             end_date=today,
             status=LeaveRequestStatus.APPROVED,
             days_count=Decimal("1.0"),
-            leave_year=get_leave_year(today),
         )
         LeaveRequest.objects.create(
             requester=ops_emp,
@@ -343,7 +339,6 @@ class TestAnalyticsExpectedReportsAndAggregates:
             end_date=today + timedelta(days=3),
             status=LeaveRequestStatus.PENDING,
             days_count=Decimal("2.0"),
-            leave_year=get_leave_year(today),
         )
 
         # Manager sees only ENG projects (2), ENG headcount (3), ENG pending leave (0)

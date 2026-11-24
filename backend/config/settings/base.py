@@ -330,9 +330,15 @@ LEAVE_MAX_BACKDATE_DAYS = int(os.getenv("LEAVE_MAX_BACKDATE_DAYS", "7"))
 LEAVE_WEEKLY_OFF_DAYS = [
     int(day.strip()) for day in os.getenv("LEAVE_WEEKLY_OFF_DAYS", "5,6").split(",") if day.strip()
 ]
-LEAVE_YEAR_START_MONTH = int(os.getenv("LEAVE_YEAR_START_MONTH", "1"))
 LEAVE_REVERT_WINDOW_HOURS = int(os.getenv("LEAVE_REVERT_WINDOW_HOURS", "24"))
 LEAVE_REASON_MIN_LENGTH = int(os.getenv("LEAVE_REASON_MIN_LENGTH", "10"))
+LEAVE_ACCRUAL_START_MONTH = os.getenv("LEAVE_ACCRUAL_START_MONTH", "").strip()
+LEAVE_BALANCE_MAX_BACKFILL_MONTHS = int(os.getenv("LEAVE_BALANCE_MAX_BACKFILL_MONTHS", "24"))
+LEAVE_ACCRUAL_ROLES = [
+    role.strip()
+    for role in os.getenv("LEAVE_ACCRUAL_ROLES", "admin,employee,intern,student").split(",")
+    if role.strip()
+]
 
 
 # Notifications configuration

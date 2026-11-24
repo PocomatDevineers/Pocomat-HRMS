@@ -76,6 +76,20 @@ uv run python manage.py recompute_attendance --daily --settings=config.settings.
 
 Recommended production schedule: run daily shortly after `ATTENDANCE_ABSENT_CUTOFF_TIME` (e.g. `15 12 * * *` in `Asia/Kathmandu`), covering yesterday and today (`--daily` is also the default when `--date-from`/`--date-to` are omitted).
 
+To configure or restore the company's canonical leave types (`CAS` Casual, `PER` Personal, `PRD` Period) during deployment without touching any other leave types:
+
+```bash
+uv run python manage.py setup_leave_types --settings=config.settings.production
+```
+
+To pre-materialize monthly `LeaveBalance` rows (including chronological carry-over for `Casual` leave, starting at the later of each user's employment start month and `LEAVE_ACCRUAL_START_MONTH` if configured in `YYYY-MM` format):
+
+```bash
+uv run python manage.py accrue_leave_balances --settings=config.settings.production
+```
+
+Recommended production schedule: run `setup_leave_types` on deploy, and run `accrue_leave_balances` daily or at the start of each month (`--month YYYY-MM` defaults to the current month in `Asia/Kathmandu`; both commands support `--dry-run`). Correctness does not depend on the cron job because `submit_leave_request` and `GET /api/v1/me/leave-balances` also call `ensure_monthly_balances` lazily.
+
 ## Break-Glass Admin Recovery
 
 If no admin can log in (e.g. lost credentials or accidental lockout), recover access directly from the server using Django management commands — no public or unauthenticated recovery API endpoint exists.

@@ -9,9 +9,10 @@ from leave_request.models import (
     LeaveDecision,
     LeaveDecisionChoice,
     LeaveRequest,
+    LeaveRequestAllocation,
     LeaveType,
 )
-from leave_request.services import get_pending_days
+from leave_request.services import format_month, get_balance_pending_days
 
 
 class LeaveUserSummarySerializer(serializers.Serializer):
@@ -41,6 +42,9 @@ class LeaveTypeSerializer(serializers.ModelSerializer):
             "is_paid",
             "tracks_balance",
             "requires_approval",
+            "monthly_allowance",
+            "carries_over",
+            "carry_over_max_days",
             "is_active",
             "created_at",
             "updated_at",
@@ -54,6 +58,19 @@ class LeaveTypeCreateRequestSerializer(serializers.Serializer):
     is_paid = serializers.BooleanField(default=True)
     tracks_balance = serializers.BooleanField(default=True)
     requires_approval = serializers.BooleanField(default=True)
+    monthly_allowance = serializers.DecimalField(
+        max_digits=5,
+        decimal_places=1,
+        min_value=Decimal("0.0"),
+        default=Decimal("1.0"),
+    )
+    carries_over = serializers.BooleanField(default=False)
+    carry_over_max_days = serializers.DecimalField(
+        max_digits=5,
+        decimal_places=1,
+        min_value=Decimal("0.0"),
+        default=Decimal("0.0"),
+    )
 
 
 class LeaveTypeUpdateRequestSerializer(serializers.Serializer):
@@ -62,6 +79,19 @@ class LeaveTypeUpdateRequestSerializer(serializers.Serializer):
     is_paid = serializers.BooleanField(required=False)
     tracks_balance = serializers.BooleanField(required=False)
     requires_approval = serializers.BooleanField(required=False)
+    monthly_allowance = serializers.DecimalField(
+        max_digits=5,
+        decimal_places=1,
+        min_value=Decimal("0.0"),
+        required=False,
+    )
+    carries_over = serializers.BooleanField(required=False)
+    carry_over_max_days = serializers.DecimalField(
+        max_digits=5,
+        decimal_places=1,
+        min_value=Decimal("0.0"),
+        required=False,
+    )
     is_active = serializers.BooleanField(required=False)
 
 
@@ -80,6 +110,13 @@ class HolidayCreateRequestSerializer(serializers.Serializer):
 class LeaveBalanceSerializer(serializers.ModelSerializer):
     user = LeaveUserSummarySerializer(read_only=True)
     leave_type = LeaveTypeSerializer(read_only=True)
+    month = serializers.SerializerMethodField()
+    monthly_allowance = serializers.SerializerMethodField()
+    carried_in = serializers.SerializerMethodField()
+    allocated = serializers.SerializerMethodField()
+    used = serializers.SerializerMethodField()
+    pending = serializers.SerializerMethodField()
+    remaining = serializers.SerializerMethodField()
     pending_days = serializers.SerializerMethodField()
     remaining_days = serializers.SerializerMethodField()
 
@@ -89,10 +126,18 @@ class LeaveBalanceSerializer(serializers.ModelSerializer):
             "id",
             "user",
             "leave_type",
-            "year",
+            "month",
+            "period_start",
+            "monthly_allowance",
+            "carried_in",
+            "carried_in_days",
+            "allocated",
             "allocated_days",
+            "used",
             "used_days",
+            "pending",
             "pending_days",
+            "remaining",
             "remaining_days",
             "created_at",
             "updated_at",
@@ -100,58 +145,117 @@ class LeaveBalanceSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def _pending(self, obj: LeaveBalance) -> Decimal:
-        if hasattr(obj, "pending_days_annotated"):
-            return obj.pending_days_annotated or Decimal("0.0")
-        return get_pending_days(obj.user, obj.leave_type, obj.year)
+        return get_balance_pending_days(obj)
+
+    def _remaining(self, obj: LeaveBalance) -> Decimal:
+        return obj.allocated_days - obj.used_days - self._pending(obj)
+
+    def get_month(self, obj: LeaveBalance) -> str:
+        return format_month(obj.period_start)
+
+    def get_monthly_allowance(self, obj: LeaveBalance) -> str:
+        return f"{obj.leave_type.monthly_allowance:.1f}"
+
+    def get_carried_in(self, obj: LeaveBalance) -> str:
+        return f"{obj.carried_in_days:.1f}"
+
+    def get_allocated(self, obj: LeaveBalance) -> str:
+        return f"{obj.allocated_days:.1f}"
+
+    def get_used(self, obj: LeaveBalance) -> str:
+        return f"{obj.used_days:.1f}"
+
+    def get_pending(self, obj: LeaveBalance) -> str:
+        return f"{self._pending(obj):.1f}"
+
+    def get_remaining(self, obj: LeaveBalance) -> str:
+        return f"{self._remaining(obj):.1f}"
 
     def get_pending_days(self, obj: LeaveBalance) -> str:
         return f"{self._pending(obj):.1f}"
 
     def get_remaining_days(self, obj: LeaveBalance) -> str:
-        remaining = obj.allocated_days - obj.used_days - self._pending(obj)
-        return f"{remaining:.1f}"
+        return f"{self._remaining(obj):.1f}"
 
 
 class LeaveBalanceCreateRequestSerializer(serializers.Serializer):
     user_id = serializers.UUIDField()
     leave_type_id = serializers.UUIDField()
-    year = serializers.IntegerField(min_value=2000, max_value=2100)
+    month = serializers.CharField(
+        required=False,
+        help_text="Month in YYYY-MM format (either `month` or `period_start` is required).",
+    )
+    period_start = serializers.DateField(
+        required=False,
+        help_text="First day of month in YYYY-MM-01 format.",
+    )
+    carried_in_days = serializers.DecimalField(
+        max_digits=5,
+        decimal_places=1,
+        min_value=Decimal("0.0"),
+        default=Decimal("0.0"),
+    )
     allocated_days = serializers.DecimalField(
-        max_digits=5, decimal_places=1, min_value=Decimal("0.0")
+        max_digits=5,
+        decimal_places=1,
+        min_value=Decimal("0.0"),
     )
     used_days = serializers.DecimalField(
-        max_digits=5, decimal_places=1, min_value=Decimal("0.0"), default=Decimal("0.0")
+        max_digits=5,
+        decimal_places=1,
+        min_value=Decimal("0.0"),
+        default=Decimal("0.0"),
     )
     reason = serializers.CharField(required=False, allow_blank=True, default="")
 
 
 class LeaveBalanceUpdateRequestSerializer(serializers.Serializer):
     allocated_days = serializers.DecimalField(
-        max_digits=5, decimal_places=1, min_value=Decimal("0.0"), required=False
+        max_digits=5,
+        decimal_places=1,
+        min_value=Decimal("0.0"),
+        required=False,
+    )
+    carried_in_days = serializers.DecimalField(
+        max_digits=5,
+        decimal_places=1,
+        min_value=Decimal("0.0"),
+        required=False,
     )
     used_days = serializers.DecimalField(
-        max_digits=5, decimal_places=1, min_value=Decimal("0.0"), required=False
+        max_digits=5,
+        decimal_places=1,
+        min_value=Decimal("0.0"),
+        required=False,
     )
     reason = serializers.CharField(required=False, allow_blank=True, default="")
 
 
 class LeaveBalanceBulkAllocateRequestSerializer(serializers.Serializer):
-    leave_type_id = serializers.UUIDField()
-    year = serializers.IntegerField(min_value=2000, max_value=2100)
-    allocated_days = serializers.DecimalField(
-        max_digits=5, decimal_places=1, min_value=Decimal("0.0")
-    )
+    month = serializers.CharField(help_text="Target month in YYYY-MM format.")
+    leave_type_id = serializers.UUIDField(required=False, allow_null=True)
     role = serializers.ChoiceField(choices=UserRole.choices, required=False, allow_null=True)
     department_id = serializers.UUIDField(required=False, allow_null=True)
     reason = serializers.CharField(required=False, allow_blank=True, default="")
 
 
 class LeaveBalanceBulkAllocateResponseSerializer(serializers.Serializer):
-    leave_type_id = serializers.UUIDField()
-    year = serializers.IntegerField()
-    allocated_days = serializers.CharField()
+    month = serializers.CharField()
+    period_start = serializers.DateField()
+    leave_type_id = serializers.UUIDField(allow_null=True)
     created_count = serializers.IntegerField()
     skipped_count = serializers.IntegerField()
+
+
+class LeaveRequestAllocationSerializer(serializers.Serializer):
+    month = serializers.SerializerMethodField()
+    days = serializers.SerializerMethodField()
+
+    def get_month(self, obj: LeaveRequestAllocation) -> str:
+        return format_month(obj.leave_balance.period_start)
+
+    def get_days(self, obj: LeaveRequestAllocation) -> str:
+        return f"{obj.days:.1f}"
 
 
 class LeaveDecisionSerializer(serializers.ModelSerializer):
@@ -175,6 +279,7 @@ class LeaveDecisionSerializer(serializers.ModelSerializer):
 class LeaveRequestSerializer(serializers.ModelSerializer):
     requester = LeaveUserSummarySerializer(read_only=True)
     leave_type = LeaveTypeSerializer(read_only=True)
+    allocations = serializers.SerializerMethodField()
     decisions = serializers.SerializerMethodField()
 
     class Meta:
@@ -189,12 +294,20 @@ class LeaveRequestSerializer(serializers.ModelSerializer):
             "reason",
             "status",
             "days_count",
-            "leave_year",
+            "allocations",
             "decisions",
             "created_at",
             "updated_at",
         ]
         read_only_fields = fields
+
+    def get_allocations(self, obj: LeaveRequest) -> list[dict]:
+        allocations = getattr(obj, "ordered_allocations", None)
+        if allocations is None:
+            allocations = obj.allocations.select_related("leave_balance").order_by(
+                "leave_balance__period_start"
+            )
+        return LeaveRequestAllocationSerializer(allocations, many=True).data
 
     def get_decisions(self, obj: LeaveRequest) -> list[dict]:
         decisions = getattr(obj, "ordered_decisions", None)

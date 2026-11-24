@@ -6,6 +6,7 @@ from leave_request.models.request import (
     LeaveDecisionChoice,
     LeaveDecisionImmutableError,
     LeaveRequest,
+    LeaveRequestAllocation,
     LeaveRequestStatus,
 )
 
@@ -16,6 +17,7 @@ __all__ = [
     "LeaveDecisionChoice",
     "LeaveDecisionImmutableError",
     "LeaveRequest",
+    "LeaveRequestAllocation",
     "LeaveRequestStatus",
     "LeaveType",
 ]

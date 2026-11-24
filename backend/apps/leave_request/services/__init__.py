@@ -1,13 +1,21 @@
 from leave_request.services.balances import (
     adjust_leave_balance,
+    annotate_balances_with_pending,
     bulk_allocate_balances,
     create_leave_balance,
+    ensure_monthly_balances,
+    ensure_user_monthly_balances_for_active_types,
+    get_balance_pending_days,
     get_pending_days,
 )
 from leave_request.services.dates import (
+    add_months,
     calculate_working_days,
-    get_leave_year,
+    format_month,
     get_working_dates,
+    month_start,
+    parse_month_param,
+    split_working_days_by_month,
 )
 from leave_request.services.requests import (
     cancel_leave_request,
@@ -22,14 +30,19 @@ from leave_request.services.scope import (
     is_admin_or_manager,
 )
 from leave_request.services.types_holidays import (
+    COMPANY_LEAVE_TYPES_SPEC,
     create_holiday,
     create_leave_type,
     delete_holiday,
+    setup_company_leave_types,
     update_leave_type,
 )
 
 __all__ = [
+    "COMPANY_LEAVE_TYPES_SPEC",
+    "add_months",
     "adjust_leave_balance",
+    "annotate_balances_with_pending",
     "bulk_allocate_balances",
     "calculate_working_days",
     "can_decide_leave_request",
@@ -39,13 +52,20 @@ __all__ = [
     "create_leave_type",
     "decide_leave_request",
     "delete_holiday",
+    "ensure_monthly_balances",
+    "ensure_user_monthly_balances_for_active_types",
+    "format_month",
+    "get_balance_pending_days",
     "get_leave_approvers",
-    "get_leave_year",
     "get_pending_days",
     "get_team_leave_requests_queryset",
     "get_visible_leave_requests_queryset",
     "get_working_dates",
     "is_admin_or_manager",
+    "month_start",
+    "parse_month_param",
+    "setup_company_leave_types",
+    "split_working_days_by_month",
     "submit_leave_request",
     "update_leave_type",
 ]

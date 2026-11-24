@@ -1,9 +1,7 @@
-from decimal import Decimal
-
-from django.db.models import DecimalField, OuterRef, Prefetch, Subquery, Sum
-from django.db.models.functions import Coalesce
+from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import OpenApiExample, OpenApiResponse, extend_schema
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiExample, OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import generics, status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -40,11 +38,12 @@ from leave_request.models import (
     LeaveBalance,
     LeaveDecision,
     LeaveRequest,
-    LeaveRequestStatus,
+    LeaveRequestAllocation,
     LeaveType,
 )
 from leave_request.services import (
     adjust_leave_balance,
+    annotate_balances_with_pending,
     bulk_allocate_balances,
     cancel_leave_request,
     create_holiday,
@@ -52,9 +51,10 @@ from leave_request.services import (
     create_leave_type,
     decide_leave_request,
     delete_holiday,
-    get_leave_year,
+    ensure_user_monthly_balances_for_active_types,
     get_team_leave_requests_queryset,
     get_visible_leave_requests_queryset,
+    parse_month_param,
     submit_leave_request,
     update_leave_type,
 )
@@ -68,35 +68,28 @@ def _optimized_leave_requests_queryset(base_qs):
         "leave_type",
     ).prefetch_related(
         Prefetch(
+            "allocations",
+            queryset=LeaveRequestAllocation.objects.select_related("leave_balance").order_by(
+                "leave_balance__period_start"
+            ),
+            to_attr="ordered_allocations",
+        ),
+        Prefetch(
             "decisions",
             queryset=LeaveDecision.objects.select_related("decider", "decider__profile").order_by(
                 "-decided_at", "-created_at"
             ),
             to_attr="ordered_decisions",
-        )
+        ),
     )
 
 
 def _optimized_leave_balances_queryset(base_qs):
-    pending_subquery = (
-        LeaveRequest.objects.filter(
-            requester_id=OuterRef("user_id"),
-            leave_type_id=OuterRef("leave_type_id"),
-            leave_year=OuterRef("year"),
-            status=LeaveRequestStatus.PENDING,
-        )
-        .values("requester_id")
-        .annotate(total=Sum("days_count"))
-        .values("total")[:1]
-    )
-    return base_qs.select_related(
-        "user",
-        "user__profile",
-        "leave_type",
-    ).annotate(
-        pending_days_annotated=Coalesce(
-            Subquery(pending_subquery, output_field=DecimalField(max_digits=5, decimal_places=1)),
-            Decimal("0.0"),
+    return annotate_balances_with_pending(
+        base_qs.select_related(
+            "user",
+            "user__profile",
+            "leave_type",
         )
     )
 
@@ -137,8 +130,10 @@ class LeaveRequestListCreateView(generics.ListCreateAPIView):
         description=(
             "Creates and submits a leave request for the authenticated user.\n"
             "- Counts working days excluding `LEAVE_WEEKLY_OFF_DAYS` and `Holiday` dates\n"
-            "- Rejects overlaps with pending/approved requests, cross-year requests, backdate violations, and zero-day ranges\n"
-            "- Reserves balance atomically when `leave_type.tracks_balance=True`\n"
+            "- Splits working days by calendar month, ensures monthly balances exist (with carry-over), "
+            "locks touched balances in ascending `period_start` order, and verifies each month separately "
+            "(no borrowing across months)\n"
+            "- Creates frozen `LeaveRequestAllocation` rows per month touched\n"
             "- Auto-approves for Admins/Managers when `LEAVE_SELF_APPROVAL_FOR_ADMINS_AND_MANAGERS=True`."
         ),
         request=LeaveRequestCreateRequestSerializer,
@@ -168,7 +163,7 @@ class LeaveRequestListCreateView(generics.ListCreateAPIView):
                     "start_date": "2026-11-24",
                     "end_date": "2026-11-25",
                     "is_half_day": False,
-                    "reason": "Family event",
+                    "reason": "Family event out of town",
                 },
                 request_only=True,
             ),
@@ -231,7 +226,8 @@ class LeaveRequestCancelView(APIView):
         description=(
             "Allows the requester to cancel a `pending` request at any time, or allows the requester or an Admin "
             "to revert an `approved` request within `LEAVE_REVERT_WINDOW_HOURS` (default 24h) whose `start_date` "
-            "is still in the future (`business_today()`). Restores `used_days` and recomputes attendance when reverting approved leave."
+            "is still in the future (`business_today()`). Restores `used_days` from each frozen `LeaveRequestAllocation` "
+            "and recomputes attendance when reverting approved leave."
         ),
         request=LeaveRequestCancelRequestSerializer,
         responses={
@@ -341,7 +337,7 @@ class TeamLeaveRequestListView(generics.ListAPIView):
         summary="List team leave requests (Admin or Department Manager)",
         description=(
             "Returns leave requests from members of the caller's managed departments (Admins see all). "
-            "Supports filtering by `status`, `user`, `department`, `date_from`, `date_to`, `leave_type`, `year`."
+            "Supports filtering by `status`, `user`, `department`, `date_from`, `date_to`, `leave_type`, `month`, `year`."
         ),
         responses={
             200: LeaveRequestSerializer(many=True),
@@ -360,27 +356,41 @@ class TeamLeaveRequestListView(generics.ListAPIView):
 
 class MyLeaveBalancesListView(generics.ListAPIView):
     serializer_class = LeaveBalanceSerializer
-    ordering_fields = ["year", "allocated_days", "used_days"]
+    ordering_fields = ["period_start", "allocated_days", "used_days"]
     ordering = ["leave_type__name"]
     permission_classes = [IsAuthenticated, PasswordChangeNotRequired]
 
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return LeaveBalance.objects.none()
-        year_param = self.request.query_params.get("year")
-        try:
-            year = int(year_param) if year_param is not None else get_leave_year()
-        except ValueError:
-            year = get_leave_year()
+        month_param = self.request.query_params.get("month")
+        target_month = parse_month_param(month_param, default_today=True)
+        ensure_user_monthly_balances_for_active_types(self.request.user, target_month)
         return _optimized_leave_balances_queryset(
-            LeaveBalance.objects.filter(user=self.request.user, year=year)
+            LeaveBalance.objects.filter(
+                user=self.request.user,
+                period_start=target_month,
+                leave_type__is_active=True,
+            )
         )
 
     @extend_schema(
         tags=["Leave"],
-        summary="List current user's leave balances (defaults to current leave year)",
+        summary="List current user's monthly leave balances (defaults to current month)",
+        parameters=[
+            OpenApiParameter(
+                name="month",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Target month in YYYY-MM format (defaults to current business month).",
+            ),
+        ],
         responses={
             200: LeaveBalanceSerializer(many=True),
+            400: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Invalid month format."
+            ),
             401: OpenApiResponse(
                 response=ErrorEnvelopeSerializer, description="Authentication failed."
             ),
@@ -485,8 +495,8 @@ class LeaveTypeDetailUpdateView(generics.RetrieveUpdateAPIView):
 class LeaveBalanceListCreateView(generics.ListCreateAPIView):
     serializer_class = LeaveBalanceSerializer
     filterset_class = LeaveBalanceFilter
-    ordering_fields = ["year", "allocated_days", "used_days"]
-    ordering = ["-year", "user__employee_id"]
+    ordering_fields = ["period_start", "allocated_days", "used_days"]
+    ordering = ["-period_start", "user__employee_id", "leave_type__name"]
     permission_classes = [IsAuthenticated, PasswordChangeNotRequired, IsAdminRole]
 
     def get_queryset(self):
@@ -494,13 +504,37 @@ class LeaveBalanceListCreateView(generics.ListCreateAPIView):
             return LeaveBalance.objects.none()
         return _optimized_leave_balances_queryset(LeaveBalance.objects.all())
 
-    @extend_schema(tags=["Leave"], summary="List leave balances (Admin only)")
+    @extend_schema(
+        tags=["Leave"],
+        summary="List monthly leave balances (Admin only)",
+        parameters=[
+            OpenApiParameter(
+                name="month",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Filter by month in YYYY-MM format.",
+            ),
+            OpenApiParameter(
+                name="user_id",
+                type=OpenApiTypes.UUID,
+                location=OpenApiParameter.QUERY,
+                required=False,
+            ),
+            OpenApiParameter(
+                name="leave_type_id",
+                type=OpenApiTypes.UUID,
+                location=OpenApiParameter.QUERY,
+                required=False,
+            ),
+        ],
+    )
     def get(self, request, *args, **kwargs):
         return super().get(request, *args, **kwargs)
 
     @extend_schema(
         tags=["Leave"],
-        summary="Create a leave balance allocation (Admin only)",
+        summary="Create a monthly leave balance allocation (Admin only)",
         request=LeaveBalanceCreateRequestSerializer,
         responses={
             201: LeaveBalanceSerializer,
@@ -519,11 +553,18 @@ class LeaveBalanceListCreateView(generics.ListCreateAPIView):
         validated = dict(serializer.validated_data)
         target_user = get_object_or_404(User, pk=validated.pop("user_id"))
         leave_type = get_object_or_404(LeaveType, pk=validated.pop("leave_type_id"))
+        raw_month = validated.pop("month", None)
+        raw_period_start = validated.pop("period_start", None)
+        resolved_period = parse_month_param(
+            raw_month if raw_month is not None else raw_period_start,
+            default_today=False,
+        )
 
         balance = create_leave_balance(
             actor=request.user,
             user=target_user,
             leave_type=leave_type,
+            period_start=resolved_period,
             ip_address=get_client_ip(request),
             **validated,
         )
@@ -544,13 +585,13 @@ class LeaveBalanceDetailUpdateView(generics.RetrieveUpdateAPIView):
             return LeaveBalance.objects.none()
         return _optimized_leave_balances_queryset(LeaveBalance.objects.all())
 
-    @extend_schema(tags=["Leave"], summary="Retrieve a leave balance (Admin only)")
+    @extend_schema(tags=["Leave"], summary="Retrieve a monthly leave balance (Admin only)")
     def get(self, request, *args, **kwargs):
         return super().get(request, *args, **kwargs)
 
     @extend_schema(
         tags=["Leave"],
-        summary="Adjust a leave balance (Admin only, audited)",
+        summary="Adjust a monthly leave balance (Admin only, requires reason, audited)",
         request=LeaveBalanceUpdateRequestSerializer,
         responses={
             200: LeaveBalanceSerializer,
@@ -569,6 +610,7 @@ class LeaveBalanceDetailUpdateView(generics.RetrieveUpdateAPIView):
             actor=request.user,
             balance=balance,
             allocated_days=serializer.validated_data.get("allocated_days"),
+            carried_in_days=serializer.validated_data.get("carried_in_days"),
             used_days=serializer.validated_data.get("used_days"),
             reason=serializer.validated_data.get("reason", ""),
             ip_address=get_client_ip(request),
@@ -584,11 +626,12 @@ class LeaveBalanceBulkAllocateView(APIView):
 
     @extend_schema(
         tags=["Leave"],
-        summary="Bulk-allocate leave balances for a year and leave type (Admin only)",
+        summary="Accrue/allocate monthly leave balances (with carry-over) for a month (Admin only)",
         description=(
-            "Creates missing `LeaveBalance` rows for all active users (optionally filtered by "
-            "`role` and/or `department_id`), skipping users who already have a balance for that year. "
-            "Records a `leave_balance.bulk_allocated` audit entry."
+            "Runs chronological monthly accrual (including carry-over from previous months) for all "
+            "active eligible users up to `month` (`YYYY-MM`), optionally filtered by `role`, "
+            "`department_id`, and/or `leave_type_id`. Skips existing rows and records a "
+            "`leave_balance.bulk_allocated` audit entry."
         ),
         request=LeaveBalanceBulkAllocateRequestSerializer,
         responses={
@@ -606,7 +649,8 @@ class LeaveBalanceBulkAllocateView(APIView):
         serializer = LeaveBalanceBulkAllocateRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         validated = dict(serializer.validated_data)
-        leave_type = get_object_or_404(LeaveType, pk=validated.pop("leave_type_id"))
+        lt_id = validated.pop("leave_type_id", None)
+        leave_type = get_object_or_404(LeaveType, pk=lt_id) if lt_id else None
         dept_id = validated.pop("department_id", None)
         department = get_object_or_404(Department, pk=dept_id) if dept_id else None
 

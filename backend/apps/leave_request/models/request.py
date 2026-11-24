@@ -5,6 +5,7 @@ from django.db import models
 from django.utils import timezone
 
 from core.models import UUIDTimestampedModel
+from leave_request.models.balance import LeaveBalance
 from leave_request.models.leave_type import LeaveType
 
 
@@ -48,7 +49,6 @@ class LeaveRequest(UUIDTimestampedModel):
         db_index=True,
     )
     days_count = models.DecimalField(max_digits=5, decimal_places=1)
-    leave_year = models.PositiveSmallIntegerField(db_index=True)
 
     class Meta:
         db_table = "leave_request_leave_request"
@@ -74,14 +74,46 @@ class LeaveRequest(UUIDTimestampedModel):
         indexes = [
             models.Index(fields=["requester", "status"], name="idx_lr_req_status"),
             models.Index(fields=["start_date", "end_date"], name="idx_lr_date_range"),
-            models.Index(
-                fields=["requester", "leave_type", "leave_year", "status"],
-                name="idx_lr_balance_lookup",
-            ),
         ]
 
     def __str__(self) -> str:
         return f"Leave({self.requester_id} {self.start_date}..{self.end_date}) [{self.status}]"
+
+
+class LeaveRequestAllocation(UUIDTimestampedModel):
+    """Per-month day allocation for a LeaveRequest, frozen at submission time.
+
+    Prevents drift if holidays or weekly off rules change after submission.
+    """
+
+    leave_request = models.ForeignKey(
+        LeaveRequest,
+        on_delete=models.PROTECT,
+        related_name="allocations",
+    )
+    leave_balance = models.ForeignKey(
+        LeaveBalance,
+        on_delete=models.PROTECT,
+        related_name="allocations",
+    )
+    days = models.DecimalField(max_digits=5, decimal_places=1)
+
+    class Meta:
+        db_table = "leave_request_leave_request_allocation"
+        ordering = ["leave_balance__period_start"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["leave_request", "leave_balance"],
+                name="uq_leave_req_allocation_req_bal",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(days__gt=Decimal("0.0")),
+                name="ck_leave_req_allocation_days_gt_zero",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Allocation({self.leave_request_id} -> {self.leave_balance_id}: {self.days})"
 
 
 class LeaveDecision(UUIDTimestampedModel):
