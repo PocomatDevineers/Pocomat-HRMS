@@ -1,0 +1,1 @@
+export default function AdminLeaveLayout({ children }: { children: React.ReactNode }) { return <>{children}</> }

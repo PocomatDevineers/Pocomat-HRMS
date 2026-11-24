@@ -1,0 +1,1 @@
+export default function EmployeeLeaveLayout({ children }: { children: React.ReactNode }) { return <>{children}</> }

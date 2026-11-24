@@ -1,0 +1,1 @@
+export default function EmployeeLeaveHistoryPage() { return <div>Leave History</div> }

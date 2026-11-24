@@ -1,0 +1,1 @@
+export default function AdminLeaveRequestsPage() { return <div>Requests</div> }

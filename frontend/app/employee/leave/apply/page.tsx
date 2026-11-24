@@ -1,0 +1,1 @@
+export default function EmployeeLeaveApplyPage() { return <div>Apply Leave</div> }

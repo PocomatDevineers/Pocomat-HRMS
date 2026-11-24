@@ -1,0 +1,1 @@
+export default function AdminLeavePage() { return <div>Leave Management</div> }

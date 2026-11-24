@@ -1,0 +1,1 @@
+export default function AdminLeaveHolidaysPage() { return <div>Holidays</div> }
