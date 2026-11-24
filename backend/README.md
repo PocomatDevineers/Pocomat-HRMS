@@ -6,6 +6,7 @@ Phase 1 delivers:
 - **`core`**: UUID/timestamp base model, append-only `AuditLog`, date-effective `PolicySetting`, canonical error envelope, pagination, and `seed_dev_data` command.
 - **`accounts`**: Custom `User` (email login, HR roles), JWT auth with rotation/blacklisting, first-login password change enforcement, password reset, rate limiting, and admin user lifecycle API.
 - **`organization`**: `EmployeeProfile`, `Department`, `DepartmentMembership` (partial unique open-membership constraint), reusable scoping services (`get_managed_department_ids`, `get_visible_user_ids`, `can_manage_user`), and department/membership APIs.
+- **`projects`**, **`reports`**, **`leave_request`**, **`notifications`**, **`analytics`**, and **`attendance`**: Full modular monolith aligned with company policy defaults (`LEAVE_WEEKLY_OFF_DAYS=5,6` for Saturday & Sunday off; `ATTENDANCE_WORK_START_TIME=10:00`; `ATTENDANCE_FULL_DAY_MINUTES=300` as reference; `ATTENDANCE_LATE_MARKING_ENABLED=False`; `ATTENDANCE_CORRECTION_WINDOW_DAYS=3` with Admin-only corrections; Admin-only leave decisions with `LEAVE_SELF_APPROVAL_FOR_ADMINS_AND_MANAGERS=False`, `LEAVE_REVERT_WINDOW_HOURS=24`, and `LEAVE_REASON_MIN_LENGTH=10`; daily reports with `REPORT_BACKFILL_WINDOW_DAYS=1` and `REPORT_EDIT_CUTOFF_DAYS=1`).
 
 ## Prerequisites
 - Python 3.13 (pinned in `.python-version`)

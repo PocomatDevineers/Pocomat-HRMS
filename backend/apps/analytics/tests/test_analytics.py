@@ -118,8 +118,8 @@ class TestAnalyticsAccessAndValidation:
 class TestAnalyticsExpectedReportsAndAggregates:
     def test_expected_reports_edge_cases_and_no_sensitive_text(self, auth_client):
         """Hand-computed expected report days over a fixed 7-day past window:
-        Mon..Sun where Saturday is weekly off and Wednesday is a Holiday.
-        Working days in [Mon..Sun] = Mon, Tue, Thu, Fri, Sun (5 working days).
+        Mon..Sun where Saturday and Sunday are weekly off and Wednesday is a Holiday.
+        Working days in [Mon..Sun] = Mon, Tue, Thu, Fri (4 working days).
         """
         admin = create_admin()
         eng = create_department(name="Engineering", code="EENG")
@@ -141,8 +141,8 @@ class TestAnalyticsExpectedReportsAndAggregates:
         # 1. Full-time employee employed all week:
         #    - Full-day approved leave on Tuesday (excluded)
         #    - Half-day approved leave on Thursday (STILL expected!)
-        #    -> Expected days = {Mon, Thu, Fri, Sun} = 4
-        #    -> Submits Mon, Thu (2 submitted, 2 missing)
+        #    -> Expected days = {Mon, Thu, Fri} = 3
+        #    -> Submits Mon, Thu (2 submitted, 1 missing)
         emp_full = create_user(
             role=UserRole.EMPLOYEE,
             first_name="Full",
@@ -194,7 +194,7 @@ class TestAnalyticsExpectedReportsAndAggregates:
             submitted_at=timezone.now(),
         )
 
-        # 2. Intern joined mid-range on Thursday -> Expected = {Thu, Fri, Sun} = 3; submits 0 -> 3 missing
+        # 2. Intern joined mid-range on Thursday -> Expected = {Thu, Fri} = 2; submits 0 -> 2 missing
         intern_mid = create_user(
             role=UserRole.INTERN,
             first_name="Mid",
@@ -204,7 +204,7 @@ class TestAnalyticsExpectedReportsAndAggregates:
         create_membership(user=intern_mid, department=eng, start_date=thursday)
 
         # 3. Offboarded student (is_active=False, profile.end_date=Tuesday)
-        #    Employment window ended Tuesday -> historical Mon, Tue ARE expected (2), Thu/Fri/Sun NOT expected!
+        #    Employment window ended Tuesday -> historical Mon, Tue ARE expected (2), Thu/Fri NOT expected!
         #    Submits Mon (1 submitted, 1 missing)
         student_left = create_user(
             role=UserRole.STUDENT,
@@ -239,11 +239,11 @@ class TestAnalyticsExpectedReportsAndAggregates:
         )
         assert rep_resp.status_code == 200
         rep_data = rep_resp.json()
-        # Total expected = 4 (emp_full) + 3 (intern_mid) + 2 (student_left) = 9
+        # Total expected = 3 (emp_full) + 2 (intern_mid) + 2 (student_left) = 7
         # Total submitted = 2 (emp_full) + 0 (intern_mid) + 1 (student_left) = 3
-        assert rep_data["total_expected"] == 9
+        assert rep_data["total_expected"] == 7
         assert rep_data["total_submitted"] == 3
-        assert rep_data["overall_submission_rate"] == round(3 / 9, 4)
+        assert rep_data["overall_submission_rate"] == round(3 / 7, 4)
         # 2 reports waiting for review (emp_full's Thu + student_left's Mon)
         assert rep_data["waiting_for_review_count"] == 2
         # 1 reviewed report with 2.5h turnaround
@@ -255,11 +255,11 @@ class TestAnalyticsExpectedReportsAndAggregates:
         )
         assert miss_resp.status_code == 200
         by_uid = {row["user_id"]: row for row in miss_resp.json()["results"]}
-        assert by_uid[str(emp_full.id)]["expected_days"] == 4
+        assert by_uid[str(emp_full.id)]["expected_days"] == 3
         assert by_uid[str(emp_full.id)]["submitted_days"] == 2
-        assert by_uid[str(emp_full.id)]["missing_days"] == 2
-        assert by_uid[str(intern_mid.id)]["expected_days"] == 3
-        assert by_uid[str(intern_mid.id)]["missing_days"] == 3
+        assert by_uid[str(emp_full.id)]["missing_days"] == 1
+        assert by_uid[str(intern_mid.id)]["expected_days"] == 2
+        assert by_uid[str(intern_mid.id)]["missing_days"] == 2
         assert by_uid[str(student_left.id)]["expected_days"] == 2
         assert by_uid[str(student_left.id)]["missing_days"] == 1
         assert str(admin.id) not in by_uid

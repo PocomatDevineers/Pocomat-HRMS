@@ -1,11 +1,11 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from accounts.models import User
+from accounts.models import User, UserRole
 from core.api.exceptions import (
     ConflictAppError,
     PermissionDeniedAppError,
@@ -53,6 +53,19 @@ def submit_leave_request(
         raise ValidationAppError(
             "This leave type is inactive and cannot be requested.",
             code="leave_type_inactive",
+        )
+
+    cleaned_reason = (reason or "").strip()
+    min_reason_len = int(getattr(settings, "LEAVE_REASON_MIN_LENGTH", 10))
+    if len(cleaned_reason) < min_reason_len:
+        raise ValidationAppError(
+            f"Leave reason must be at least {min_reason_len} characters.",
+            code="validation_error",
+            details={
+                "reason": [
+                    f"Leave reason is required and must be at least {min_reason_len} characters."
+                ]
+            },
         )
 
     if end_date < start_date:
@@ -106,7 +119,7 @@ def submit_leave_request(
         )
 
     self_approval_enabled = bool(
-        getattr(settings, "LEAVE_SELF_APPROVAL_FOR_ADMINS_AND_MANAGERS", True)
+        getattr(settings, "LEAVE_SELF_APPROVAL_FOR_ADMINS_AND_MANAGERS", False)
     )
     auto_approve = (not leave_type.requires_approval) or (
         self_approval_enabled and is_admin_or_manager(actor)
@@ -146,7 +159,7 @@ def submit_leave_request(
         start_date=start_date,
         end_date=end_date,
         is_half_day=is_half_day,
-        reason=(reason or "").strip(),
+        reason=cleaned_reason,
         status=initial_status,
         days_count=days_count,
         leave_year=start_year,
@@ -177,7 +190,7 @@ def submit_leave_request(
             decider=actor,
             decision=LeaveDecisionChoice.APPROVED,
             comment="Auto-approved",
-            decided_at=timezone.now(),
+            decided_at=leave_request.created_at,
         )
         record_audit(
             actor=actor,
@@ -343,29 +356,62 @@ def cancel_leave_request(
     reason: str = "",
     ip_address: str | None = None,
 ) -> LeaveRequest:
-    """Cancel a leave request (requester only) and restore balance if already approved."""
+    """Cancel a pending leave request (requester only) or revert an approved leave request
+    (requester or Admin) within LEAVE_REVERT_WINDOW_HOURS and before start_date."""
     locked_req = (
         LeaveRequest.objects.select_for_update()
         .select_related("requester", "leave_type")
         .get(pk=leave_request.pk)
     )
 
-    if locked_req.requester_id != actor.pk:
-        raise PermissionDeniedAppError(
-            "Only the requester may cancel this leave request.",
-            code="not_leave_requester",
-        )
-
     before_status = locked_req.status
+    is_requester = locked_req.requester_id == actor.pk
+    is_admin = actor.role == UserRole.ADMIN
+
     if before_status == LeaveRequestStatus.PENDING:
-        pass
+        if not is_requester:
+            raise PermissionDeniedAppError(
+                "Only the requester may cancel this leave request.",
+                code="not_leave_requester",
+            )
     elif before_status == LeaveRequestStatus.APPROVED:
+        if not (is_requester or is_admin):
+            raise PermissionDeniedAppError(
+                "Only the requester or an admin may cancel an approved leave request.",
+                code="not_leave_requester",
+            )
         if locked_req.start_date <= business_today():
             raise ConflictAppError(
                 "Approved leave requests can only be cancelled before their start date.",
                 code="leave_request_cannot_cancel",
             )
+        approval_decision = (
+            locked_req.decisions.filter(decision=LeaveDecisionChoice.APPROVED)
+            .order_by("-decided_at", "-created_at")
+            .first()
+        )
+        if (
+            approval_decision is None
+            or approval_decision.decider_id == locked_req.requester_id
+            or not locked_req.leave_type.requires_approval
+            or approval_decision.comment == "Auto-approved"
+        ):
+            approved_at = locked_req.created_at
+        else:
+            approved_at = approval_decision.decided_at
+
+        revert_window_hours = int(getattr(settings, "LEAVE_REVERT_WINDOW_HOURS", 24))
+        if timezone.now() - approved_at > timedelta(hours=revert_window_hours):
+            raise ConflictAppError(
+                f"Approved leave requests can only be reverted within {revert_window_hours} hours of approval.",
+                code="leave_revert_window_closed",
+            )
     else:
+        if not (is_requester or is_admin):
+            raise PermissionDeniedAppError(
+                "Only the requester may cancel this leave request.",
+                code="not_leave_requester",
+            )
         raise ConflictAppError(
             "Only pending or future approved leave requests can be cancelled.",
             code="leave_request_cannot_cancel",
@@ -400,7 +446,7 @@ def cancel_leave_request(
     )
     if before_status in (LeaveRequestStatus.PENDING, LeaveRequestStatus.APPROVED):
         title, message = render_leave_cancelled(
-            requester=actor,
+            requester=locked_req.requester,
             leave_type_name=locked_req.leave_type.name,
             start_date=locked_req.start_date,
             end_date=locked_req.end_date,

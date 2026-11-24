@@ -85,7 +85,7 @@ class DailyReportListCreateView(generics.ListCreateAPIView):
             "Creates a free-text daily report (draft or submitted) for the authenticated user.\n"
             "- Unique on `(author, report_date)`\n"
             "- Rejects future dates (`future_report_date`) using `Asia/Kathmandu` business date\n"
-            "- Enforces backfill window (`REPORT_BACKFILL_WINDOW_DAYS`, default 7)\n"
+            "- Enforces backfill window (`REPORT_BACKFILL_WINDOW_DAYS`, default 1)\n"
             "- If `project_id` is supplied, author must be an active member of that project\n"
             "- Records a `report.submitted` audit entry if created directly as `submitted`."
         ),

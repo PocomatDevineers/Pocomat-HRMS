@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from django.core.management import CommandError, call_command
+from django.test import override_settings
 
 from accounts.models import UserRole
 from attendance.models import (
@@ -109,23 +110,24 @@ class TestIngestDebounceTimezoneAndStatuses:
             device=device, pin="10", user=emp, start_date=date(2025, 1, 1)
         )
 
-        # Build a 10-day past window starting Monday:
+        # Build a 12-day past window starting Monday:
         # d0 Mon: present (09:55 -> 18:05 = 490m)
-        # d1 Tue: late (10:20 -> 18:30 = 490m, after 10:15 grace)
-        # d2 Wed: half_day (10:00 -> 14:30 = 270m, >=240 <480)
+        # d1 Tue: present by default (10:20 -> 18:30 = 490m; late only when ATTENDANCE_LATE_MARKING_ENABLED=True)
+        # d2 Wed: present (10:00 -> 14:30 = 270m; no half_day status produced)
         # d3 Thu: incomplete (two punches 60s apart collapsed by 120s debounce)
-        # d4 Fri: absent (worked 120m < 240m)
+        # d4 Fri: present (10:00 -> 12:00 = 120m; not marked absent by worked hours)
         # d5 Sat: weekly_off (no punches)
-        # d6 Sun: holiday (Holiday with no punches)
+        # d6 Sun: weekly_off (no punches)
         # d7 Mon2: on_leave (approved full-day leave)
-        # d8 Tue2: approved half-day leave + 250m worked (>= 480/2=240m) -> present
+        # d8 Tue2: approved half-day leave + 250m worked -> present
         # d9 Wed2: working day with NO punches -> absent
         # d10 Thu2: Holiday WITH punches -> present
+        # d11 Fri2: Holiday with NO punches -> holiday
         d0 = _past_monday(21)
-        days = [d0 + timedelta(days=i) for i in range(11)]
+        days = [d0 + timedelta(days=i) for i in range(12)]
 
-        create_holiday(holiday_date=days[6], name="Holiday No Punch")
         create_holiday(holiday_date=days[10], name="Holiday With Punch")
+        create_holiday(holiday_date=days[11], name="Holiday No Punch")
         lt = create_leave_type(name="Annual", code="ATTAL")
         LeaveRequest.objects.create(
             requester=emp,
@@ -157,16 +159,16 @@ class TestIngestDebounceTimezoneAndStatuses:
             # d0: present
             {"pin": "10", "punched_at": _ktm_dt(days[0], 9, 55), "status_code": "1"},
             {"pin": "10", "punched_at": _ktm_dt(days[0], 18, 5), "status_code": "0"},
-            # d1: late
+            # d1: after 10:15 grace -> present when late marking disabled (default)
             {"pin": "10", "punched_at": _ktm_dt(days[1], 10, 20)},
             {"pin": "10", "punched_at": _ktm_dt(days[1], 18, 30)},
-            # d2: half_day
+            # d2: 270m worked -> present (no half_day produced)
             {"pin": "10", "punched_at": _ktm_dt(days[2], 10, 0)},
             {"pin": "10", "punched_at": _ktm_dt(days[2], 14, 30)},
             # d3: incomplete (debounced 60s apart)
             {"pin": "10", "punched_at": _ktm_dt(days[3], 10, 0, 0)},
             {"pin": "10", "punched_at": _ktm_dt(days[3], 10, 1, 0)},
-            # d4: absent (<240m)
+            # d4: 120m worked -> present (worked_minutes filled regardless of duration)
             {"pin": "10", "punched_at": _ktm_dt(days[4], 10, 0)},
             {"pin": "10", "punched_at": _ktm_dt(days[4], 12, 0)},
             # d8: half-day leave + 250m worked -> present
@@ -177,25 +179,25 @@ class TestIngestDebounceTimezoneAndStatuses:
             {"pin": "10", "punched_at": _ktm_dt(days[10], 12, 0)},
         ]
         ingest_punches(device=device, rows=punches, source=PunchSource.IMPORT)
-        recompute_attendance(user_ids=[emp.id], date_from=days[0], date_to=days[10])
+        recompute_attendance(user_ids=[emp.id], date_from=days[0], date_to=days[11])
 
         by_date = {
             row.date: row
-            for row in AttendanceDay.objects.filter(user=emp, date__gte=days[0], date__lte=days[10])
+            for row in AttendanceDay.objects.filter(user=emp, date__gte=days[0], date__lte=days[11])
         }
         assert by_date[days[0]].status == AttendanceStatus.PRESENT
         assert by_date[days[0]].worked_minutes == 490
-        assert by_date[days[1]].status == AttendanceStatus.LATE
+        assert by_date[days[1]].status == AttendanceStatus.PRESENT
         assert by_date[days[1]].worked_minutes == 490
-        assert by_date[days[2]].status == AttendanceStatus.HALF_DAY
+        assert by_date[days[2]].status == AttendanceStatus.PRESENT
         assert by_date[days[2]].worked_minutes == 270
         assert by_date[days[3]].status == AttendanceStatus.INCOMPLETE
         assert by_date[days[3]].last_out is None
         assert by_date[days[3]].worked_minutes == 0
-        assert by_date[days[4]].status == AttendanceStatus.ABSENT
+        assert by_date[days[4]].status == AttendanceStatus.PRESENT
         assert by_date[days[4]].worked_minutes == 120
         assert by_date[days[5]].status == AttendanceStatus.WEEKLY_OFF
-        assert by_date[days[6]].status == AttendanceStatus.HOLIDAY
+        assert by_date[days[6]].status == AttendanceStatus.WEEKLY_OFF
         assert by_date[days[7]].status == AttendanceStatus.ON_LEAVE
         assert by_date[days[8]].status == AttendanceStatus.PRESENT
         assert by_date[days[8]].worked_minutes == 250
@@ -203,6 +205,12 @@ class TestIngestDebounceTimezoneAndStatuses:
         assert by_date[days[10]].status == AttendanceStatus.PRESENT
         assert by_date[days[10]].first_in == midnight_utc_punch
         assert by_date[days[10]].worked_minutes == 705
+        assert by_date[days[11]].status == AttendanceStatus.HOLIDAY
+
+        # Enabling ATTENDANCE_LATE_MARKING_ENABLED produces LATE on d1
+        with override_settings(ATTENDANCE_LATE_MARKING_ENABLED=True):
+            recompute_attendance(user_ids=[emp.id], date_from=days[1], date_to=days[1])
+        assert AttendanceDay.objects.get(user=emp, date=days[1]).status == AttendanceStatus.LATE
 
     def test_half_day_leave_no_punches_and_reduced_thresholds_and_weekly_off_with_punches(self):
         emp = create_user(role=UserRole.EMPLOYEE, join_date=date(2025, 1, 1))
@@ -216,8 +224,8 @@ class TestIngestDebounceTimezoneAndStatuses:
 
         # 6-day past window starting Monday:
         # d0 Mon: approved half-day leave with NO punches -> absent (0m)
-        # d1 Tue: approved half-day leave + 150m worked (10:00->12:30, >=120 <240) -> half_day
-        # d2 Wed: approved half-day leave + 90m worked (10:00->11:30, <120) -> absent
+        # d1 Tue: approved half-day leave + 150m worked (10:00->12:30) -> present (150m)
+        # d2 Wed: approved half-day leave + 90m worked (10:00->11:30) -> present (90m)
         # d3 Thu: 3 punches (09:55:00, 09:55:45 [debounced], 18:05:00) -> present (490m)
         # d5 Sat: weekly_off WITH punches (10:00->13:00 = 180m) -> present (180m)
         d0 = _past_monday(28)
@@ -236,10 +244,10 @@ class TestIngestDebounceTimezoneAndStatuses:
             )
 
         punches = [
-            # d1: 150m worked on half-day leave -> half_day
+            # d1: 150m worked on half-day leave -> present
             {"pin": "20", "punched_at": _ktm_dt(days[1], 10, 0)},
             {"pin": "20", "punched_at": _ktm_dt(days[1], 12, 30)},
-            # d2: 90m worked on half-day leave -> absent
+            # d2: 90m worked on half-day leave -> present
             {"pin": "20", "punched_at": _ktm_dt(days[2], 10, 0)},
             {"pin": "20", "punched_at": _ktm_dt(days[2], 11, 30)},
             # d3: debounce collapses 09:55:45 into 09:55:00; 18:05:00 survives -> 490m present
@@ -259,9 +267,9 @@ class TestIngestDebounceTimezoneAndStatuses:
         }
         assert by_date[days[0]].status == AttendanceStatus.ABSENT
         assert by_date[days[0]].worked_minutes == 0
-        assert by_date[days[1]].status == AttendanceStatus.HALF_DAY
+        assert by_date[days[1]].status == AttendanceStatus.PRESENT
         assert by_date[days[1]].worked_minutes == 150
-        assert by_date[days[2]].status == AttendanceStatus.ABSENT
+        assert by_date[days[2]].status == AttendanceStatus.PRESENT
         assert by_date[days[2]].worked_minutes == 90
         assert by_date[days[3]].status == AttendanceStatus.PRESENT
         assert by_date[days[3]].first_in == _ktm_dt(days[3], 9, 55, 0)
@@ -271,6 +279,56 @@ class TestIngestDebounceTimezoneAndStatuses:
         assert by_date[days[5]].first_in == _ktm_dt(days[5], 10, 0)
         assert by_date[days[5]].last_out == _ktm_dt(days[5], 13, 0)
         assert by_date[days[5]].worked_minutes == 180
+
+    def test_four_hours_present_single_punch_incomplete_late_toggle_and_weekend_off(self):
+        emp = create_user(role=UserRole.EMPLOYEE, join_date=date(2025, 1, 1))
+        device = Device.objects.create(
+            serial_number="ZK-HAND", name="Hand Computed Gate", timezone="Asia/Kathmandu"
+        )
+        DeviceUserMapping.objects.create(
+            device=device, pin="77", user=emp, start_date=date(2025, 1, 1)
+        )
+
+        # Full Monday..Sunday week in the past
+        monday = _past_monday(14)
+        week = [monday + timedelta(days=i) for i in range(7)]
+
+        # Mon: 4 hours worked (10:00 -> 14:00) -> present with worked_minutes = 240
+        # Tue: single punch (10:00) -> incomplete with worked_minutes = 0
+        # Wed: late arrival (10:25 -> 16:25 = 360m) -> present by default, late when enabled
+        # Thu, Fri: no punches -> absent (Monday..Friday expected working days)
+        # Sat, Sun: no punches -> weekly_off (Saturday and Sunday off)
+        punches = [
+            {"pin": "77", "punched_at": _ktm_dt(week[0], 10, 0)},
+            {"pin": "77", "punched_at": _ktm_dt(week[0], 14, 0)},
+            {"pin": "77", "punched_at": _ktm_dt(week[1], 10, 0)},
+            {"pin": "77", "punched_at": _ktm_dt(week[2], 10, 25)},
+            {"pin": "77", "punched_at": _ktm_dt(week[2], 16, 25)},
+        ]
+        ingest_punches(device=device, rows=punches, source=PunchSource.IMPORT)
+        recompute_attendance(user_ids=[emp.id], date_from=week[0], date_to=week[6])
+
+        by_date = {
+            row.date: row
+            for row in AttendanceDay.objects.filter(user=emp, date__gte=week[0], date__lte=week[6])
+        }
+        assert by_date[week[0]].status == AttendanceStatus.PRESENT
+        assert by_date[week[0]].worked_minutes == 240
+        assert by_date[week[1]].status == AttendanceStatus.INCOMPLETE
+        assert by_date[week[1]].last_out is None
+        assert by_date[week[1]].worked_minutes == 0
+        assert by_date[week[2]].status == AttendanceStatus.PRESENT
+        assert by_date[week[2]].worked_minutes == 360
+        assert by_date[week[3]].status == AttendanceStatus.ABSENT
+        assert by_date[week[4]].status == AttendanceStatus.ABSENT
+        assert by_date[week[5]].status == AttendanceStatus.WEEKLY_OFF
+        assert by_date[week[6]].status == AttendanceStatus.WEEKLY_OFF
+
+        with override_settings(ATTENDANCE_LATE_MARKING_ENABLED=True):
+            recompute_attendance(user_ids=[emp.id], date_from=week[2], date_to=week[2])
+        wed_after = AttendanceDay.objects.get(user=emp, date=week[2])
+        assert wed_after.status == AttendanceStatus.LATE
+        assert wed_after.worked_minutes == 360
 
     def test_today_absent_cutoff_future_dates_and_employment_window(self):
         today = business_today()
@@ -377,6 +435,7 @@ class TestHooksCorrectionsPermissionsAndCommands:
         self, auth_client, django_assert_max_num_queries
     ):
         admin = create_admin()
+        admin_two = create_admin()
         eng = create_department(name="Engineering", code="CENG")
         ops = create_department(name="Operations", code="COPS")
 
@@ -390,17 +449,19 @@ class TestHooksCorrectionsPermissionsAndCommands:
         create_membership(user=eng_emp, department=eng)
         create_membership(user=ops_emp, department=ops)
 
-        d = _past_monday(7)
+        today = business_today()
+        d = today - timedelta(days=1)
         recompute_attendance(user_ids=[eng_emp.id, ops_emp.id], date_from=d, date_to=d)
 
         mgr_client = auth_client(eng_mgr)
         admin_client = auth_client(admin)
+        admin_two_client = auth_client(admin_two)
 
-        # 1. Manager cannot correct own attendance -> 403
-        self_corr = mgr_client.post(
+        # 1. Admin cannot correct own attendance -> 403 cannot_correct_own_attendance
+        self_corr = admin_client.post(
             "/api/v1/attendance/corrections",
             {
-                "user_id": str(eng_mgr.id),
+                "user_id": str(admin.id),
                 "date": d.isoformat(),
                 "status_override": "present",
                 "reason": "Self",
@@ -410,21 +471,22 @@ class TestHooksCorrectionsPermissionsAndCommands:
         assert self_corr.status_code == 403
         assert self_corr.json()["error"]["code"] == "cannot_correct_own_attendance"
 
-        # 2. Manager cannot correct out-of-scope ops_emp -> 404 (not 403!)
-        oos_corr = mgr_client.post(
+        # 2. Department manager cannot create corrections (even for team members) -> 403 permission_denied
+        mgr_corr = mgr_client.post(
             "/api/v1/attendance/corrections",
             {
-                "user_id": str(ops_emp.id),
+                "user_id": str(eng_emp.id),
                 "date": d.isoformat(),
                 "status_override": "present",
-                "reason": "OOS",
+                "reason": "Manager attempted correction",
             },
             format="json",
         )
-        assert oos_corr.status_code == 404
+        assert mgr_corr.status_code == 403
+        assert mgr_corr.json()["error"]["code"] == "permission_denied"
 
-        # 3. Manager corrects eng_emp -> updates day, audits, notifies eng_emp (not mgr)
-        c1 = mgr_client.post(
+        # 3. Admin corrects eng_emp -> updates day, audits, notifies eng_emp (not admin)
+        c1 = admin_client.post(
             "/api/v1/attendance/corrections",
             {
                 "user_id": str(eng_emp.id),
@@ -448,18 +510,18 @@ class TestHooksCorrectionsPermissionsAndCommands:
             type=NotificationType.ATTENDANCE_CORRECTED,
         ).exists()
         assert not Notification.objects.filter(
-            recipient=eng_mgr,
+            recipient=admin,
             type=NotificationType.ATTENDANCE_CORRECTED,
         ).exists()
 
         # 4. Second correction supersedes first while preserving history; immutable
-        c2 = admin_client.post(
+        c2 = admin_two_client.post(
             "/api/v1/attendance/corrections",
             {
                 "user_id": str(eng_emp.id),
                 "date": d.isoformat(),
                 "status_override": AttendanceStatus.HALF_DAY,
-                "reason": "Actually left early",
+                "reason": "Manual status override",
             },
             format="json",
         )
@@ -475,7 +537,50 @@ class TestHooksCorrectionsPermissionsAndCommands:
         with pytest.raises(AttendanceCorrectionImmutableError):
             corr_obj.delete()
 
-        # 5. Endpoint permissions across roles + bounded query counts
+        # 5. Correction window: day 3 allowed (201), day 4 and future date rejected (409 correction_window_closed)
+        day_3 = today - timedelta(days=3)
+        day_4 = today - timedelta(days=4)
+        future_day = today + timedelta(days=1)
+
+        ok_day_3 = admin_client.post(
+            "/api/v1/attendance/corrections",
+            {
+                "user_id": str(eng_emp.id),
+                "date": day_3.isoformat(),
+                "status_override": AttendanceStatus.PRESENT,
+                "reason": "Within 3-day window",
+            },
+            format="json",
+        )
+        assert ok_day_3.status_code == 201
+
+        closed_day_4 = admin_client.post(
+            "/api/v1/attendance/corrections",
+            {
+                "user_id": str(eng_emp.id),
+                "date": day_4.isoformat(),
+                "status_override": AttendanceStatus.PRESENT,
+                "reason": "Outside 3-day window",
+            },
+            format="json",
+        )
+        assert closed_day_4.status_code == 409
+        assert closed_day_4.json()["error"]["code"] == "correction_window_closed"
+
+        closed_future = admin_client.post(
+            "/api/v1/attendance/corrections",
+            {
+                "user_id": str(eng_emp.id),
+                "date": future_day.isoformat(),
+                "status_override": AttendanceStatus.PRESENT,
+                "reason": "Future date",
+            },
+            format="json",
+        )
+        assert closed_future.status_code == 409
+        assert closed_future.json()["error"]["code"] == "correction_window_closed"
+
+        # 6. Endpoint permissions across roles + bounded query counts
         for non_mgr in (eng_emp, intern, student):
             c = auth_client(non_mgr)
             assert c.get("/api/v1/attendance/me").status_code == 200
@@ -492,7 +597,7 @@ class TestHooksCorrectionsPermissionsAndCommands:
                 == 403
             )
 
-        # Manager sees eng_emp day, gets 404 on ops_emp day & team?user_id=ops_emp
+        # Manager keeps read access to eng_emp day & team attendance, gets 404 on ops_emp day & team?user_id=ops_emp
         ops_day = AttendanceDay.objects.get(user=ops_emp, date=d)
         assert mgr_client.get(f"/api/v1/attendance/days/{day.id}").status_code == 200
         assert mgr_client.get(f"/api/v1/attendance/days/{ops_day.id}").status_code == 404

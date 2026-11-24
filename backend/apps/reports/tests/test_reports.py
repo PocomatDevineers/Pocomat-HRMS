@@ -35,14 +35,25 @@ class TestDailyReportsRulesAndLifecycle:
         assert future_resp.status_code == 400
         assert future_resp.json()["error"]["code"] == "future_report_date"
 
-        # Beyond backfill window (default 7 days) rejected
+        # Beyond backfill window (default 1 day -> two days ago) rejected
         too_old = client.post(
             "/api/v1/reports",
-            {"report_date": (today - timedelta(days=8)).isoformat(), "content": "Too old"},
+            {"report_date": (today - timedelta(days=2)).isoformat(), "content": "Too old"},
             format="json",
         )
         assert too_old.status_code == 400
         assert too_old.json()["error"]["code"] == "report_backfill_window_exceeded"
+
+        # Valid create for yesterday (within 1-day backfill window)
+        ok_yesterday = client.post(
+            "/api/v1/reports",
+            {
+                "report_date": (today - timedelta(days=1)).isoformat(),
+                "content": "Yesterday's report",
+            },
+            format="json",
+        )
+        assert ok_yesterday.status_code == 201
 
         # Valid create for today
         ok = client.post(
@@ -108,10 +119,24 @@ class TestDailyReportsRulesAndLifecycle:
         admin_client = auth_client(admin)
         today = business_today()
 
-        # Report older than REPORT_EDIT_CUTOFF_DAYS (default 2) cannot be edited
+        # Report from yesterday (1 day ago) CAN be edited today (through the end of the next day)
+        yesterday_report = create_daily_report(
+            author=emp,
+            report_date=today - timedelta(days=1),
+            content="Yesterday draft",
+        )
+        next_day_edit = emp_client.patch(
+            f"/api/v1/reports/{yesterday_report.id}",
+            {"content": "Edited on the next day"},
+            format="json",
+        )
+        assert next_day_edit.status_code == 200
+        assert next_day_edit.json()["content"] == "Edited on the next day"
+
+        # Report older than REPORT_EDIT_CUTOFF_DAYS (default 1 -> 2 days ago) cannot be edited
         old_report = create_daily_report(
             author=emp,
-            report_date=today - timedelta(days=3),
+            report_date=today - timedelta(days=2),
             content="Old draft",
         )
         cutoff_resp = emp_client.patch(
@@ -187,7 +212,7 @@ class TestDailyReportsRulesAndLifecycle:
         # /me/reports returns author's reports with full review history
         me_reports = emp_client.get("/api/v1/me/reports")
         assert me_reports.status_code == 200
-        assert me_reports.json()["count"] == 2
+        assert me_reports.json()["count"] == 3
         today_item = next(r for r in me_reports.json()["results"] if r["id"] == str(report.id))
         assert today_item["review_status"] == ReportReviewStatus.APPROVED
         assert len(today_item["reviews"]) == 2

@@ -227,10 +227,11 @@ class LeaveRequestCancelView(APIView):
 
     @extend_schema(
         tags=["Leave"],
-        summary="Cancel own leave request",
+        summary="Cancel or revert a leave request",
         description=(
-            "Allows the requester to cancel a `pending` request, or an `approved` request whose "
-            "`start_date` is still in the future (`business_today()`). Restores `used_days` when cancelling approved leave."
+            "Allows the requester to cancel a `pending` request at any time, or allows the requester or an Admin "
+            "to revert an `approved` request within `LEAVE_REVERT_WINDOW_HOURS` (default 24h) whose `start_date` "
+            "is still in the future (`business_today()`). Restores `used_days` and recomputes attendance when reverting approved leave."
         ),
         request=LeaveRequestCancelRequestSerializer,
         responses={
@@ -238,13 +239,15 @@ class LeaveRequestCancelView(APIView):
             401: OpenApiResponse(
                 response=ErrorEnvelopeSerializer, description="Authentication failed."
             ),
-            403: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Not requester."),
+            403: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Not authorized to cancel/revert."
+            ),
             404: OpenApiResponse(
                 response=ErrorEnvelopeSerializer, description="Leave request not found."
             ),
             409: OpenApiResponse(
                 response=ErrorEnvelopeSerializer,
-                description="Cannot cancel request in current state.",
+                description="Cannot cancel request in current state or revert window closed.",
             ),
         },
     )
@@ -272,7 +275,7 @@ class LeaveRequestDecideView(APIView):
 
     @extend_schema(
         tags=["Leave"],
-        summary="Approve or reject a pending leave request (Admin or Department Manager)",
+        summary="Approve or reject a pending leave request (Admin only, never self)",
         request=LeaveRequestDecideRequestSerializer,
         responses={
             201: LeaveDecisionSerializer,

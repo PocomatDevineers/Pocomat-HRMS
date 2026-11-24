@@ -48,34 +48,32 @@ def _evaluate_punched_day(
     work_start: time,
     grace_minutes: int,
     full_day_minutes: int,
-    half_day_minutes: int,
+    late_marking_enabled: bool,
     biz_tz: ZoneInfo,
 ) -> tuple[int, str]:
     """Evaluate worked minutes and status for a working day with >= 1 debounced punch.
 
-    When `is_half_day_leave` is True, both the full-day and half-day worked-minute
-    thresholds are halved for employees who punched in. (An approved half-day leave
-    with NO punches is handled by the caller as `absent` because the working half
-    was missed.)
+    Status is determined strictly by punch count (and optional late marking), never
+    by worked-hour thresholds:
+    - One punch only (or `first_in == last_out` after debounce): `incomplete` (`worked_minutes=0`).
+    - Two or more distinct punches: `present` (or `late` when `late_marking_enabled` is True
+      and `first_in` exceeds `work_start + grace_minutes`), with `worked_minutes` always
+      computed regardless of duration.
+    - `full_day_minutes` is retained as reference (halved when `is_half_day_leave` is True).
     """
-    if last_out is None:
+    _reference_minutes = full_day_minutes // 2 if is_half_day_leave else full_day_minutes
+    if last_out is None or last_out <= first_in:
         return 0, AttendanceStatus.INCOMPLETE
 
     worked_minutes = max(0, int((last_out - first_in).total_seconds() // 60))
-    req_full = full_day_minutes // 2 if is_half_day_leave else full_day_minutes
-    req_half = half_day_minutes // 2 if is_half_day_leave else half_day_minutes
 
-    if worked_minutes < req_half:
-        return worked_minutes, AttendanceStatus.ABSENT
-    if worked_minutes < req_full:
-        return worked_minutes, AttendanceStatus.HALF_DAY
-
-    local_in = first_in.astimezone(biz_tz)
-    grace_deadline = datetime.combine(local_in.date(), work_start, tzinfo=biz_tz) + timedelta(
-        minutes=grace_minutes
-    )
-    if local_in > grace_deadline:
-        return worked_minutes, AttendanceStatus.LATE
+    if late_marking_enabled:
+        local_in = first_in.astimezone(biz_tz)
+        grace_deadline = datetime.combine(local_in.date(), work_start, tzinfo=biz_tz) + timedelta(
+            minutes=grace_minutes
+        )
+        if local_in > grace_deadline:
+            return worked_minutes, AttendanceStatus.LATE
 
     return worked_minutes, AttendanceStatus.PRESENT
 
@@ -97,10 +95,11 @@ def recompute_attendance(
       if any punches exist; otherwise `holiday` / `weekly_off`.
     - Approved full-day leave: `on_leave`.
     - Approved half-day leave: `absent` if no punches (subject to today's absent cutoff),
-      or evaluated with halved worked-minute thresholds when punches exist.
+      or evaluated by punch count (`incomplete` for 1 punch, `present`/`late` for >=2 punches).
     - Normal working day: no row yet on today before `ATTENDANCE_ABSENT_CUTOFF_TIME` when
-      unpunched; `absent` after cutoff or on past days; otherwise worked-hours thresholds
-      (`incomplete` / `absent` / `half_day`) take precedence over `late` / `present`.
+      unpunched; `absent` after cutoff or on past days; `incomplete` if only one punch
+      (or `first_in == last_out`); `present` (or `late` if `ATTENDANCE_LATE_MARKING_ENABLED`)
+      if two or more distinct punches, with `worked_minutes` always populated.
     - Latest `AttendanceCorrection` always supersedes computed fields.
     """
     biz_tz = business_timezone()
@@ -114,11 +113,11 @@ def recompute_attendance(
     tracked_roles = set(
         getattr(settings, "ATTENDANCE_TRACKED_ROLES", ["employee", "intern", "student"])
     )
-    weekly_off = set(getattr(settings, "LEAVE_WEEKLY_OFF_DAYS", [5]))
+    weekly_off = set(getattr(settings, "LEAVE_WEEKLY_OFF_DAYS", [5, 6]))
     work_start = parse_hhmm(getattr(settings, "ATTENDANCE_WORK_START_TIME", "10:00"), time(10, 0))
     grace_minutes = int(getattr(settings, "ATTENDANCE_GRACE_MINUTES", 15))
-    full_day_minutes = int(getattr(settings, "ATTENDANCE_FULL_DAY_MINUTES", 480))
-    half_day_minutes = int(getattr(settings, "ATTENDANCE_HALF_DAY_MINUTES", 240))
+    full_day_minutes = int(getattr(settings, "ATTENDANCE_FULL_DAY_MINUTES", 300))
+    late_marking_enabled = bool(getattr(settings, "ATTENDANCE_LATE_MARKING_ENABLED", False))
     debounce_seconds = int(getattr(settings, "ATTENDANCE_DEBOUNCE_SECONDS", 120))
     absent_cutoff = parse_hhmm(
         getattr(settings, "ATTENDANCE_ABSENT_CUTOFF_TIME", "12:00"), time(12, 0)
@@ -254,7 +253,9 @@ def recompute_attendance(
 
             # Determine base computed values
             first_in: datetime | None = collapsed[0] if collapsed else None
-            last_out: datetime | None = collapsed[-1] if len(collapsed) >= 2 else None
+            last_out: datetime | None = (
+                collapsed[-1] if len(collapsed) >= 2 and collapsed[-1] > collapsed[0] else None
+            )
             worked_minutes = 0
             status_val: str | None = None
             source_val = "computed"
@@ -292,7 +293,7 @@ def recompute_attendance(
                         work_start=work_start,
                         grace_minutes=grace_minutes,
                         full_day_minutes=full_day_minutes,
-                        half_day_minutes=half_day_minutes,
+                        late_marking_enabled=late_marking_enabled,
                         biz_tz=biz_tz,
                     )
 
@@ -306,9 +307,9 @@ def recompute_attendance(
                 if corr.corrected_last_out is not None:
                     last_out = corr.corrected_last_out
 
-                if first_in is not None and last_out is not None and last_out >= first_in:
+                if first_in is not None and last_out is not None and last_out > first_in:
                     worked_minutes = int((last_out - first_in).total_seconds() // 60)
-                elif first_in is None or last_out is None:
+                else:
                     worked_minutes = 0
 
                 if corr.status_override is not None:
@@ -321,7 +322,7 @@ def recompute_attendance(
                         work_start=work_start,
                         grace_minutes=grace_minutes,
                         full_day_minutes=full_day_minutes,
-                        half_day_minutes=half_day_minutes,
+                        late_marking_enabled=late_marking_enabled,
                         biz_tz=biz_tz,
                     )
                 elif status_val is None:

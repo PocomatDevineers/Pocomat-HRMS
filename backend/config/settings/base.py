@@ -313,8 +313,8 @@ PASSWORD_RESET_URL_TEMPLATE = os.getenv(
 
 
 # Daily Reports configuration
-REPORT_EDIT_CUTOFF_DAYS = int(os.getenv("REPORT_EDIT_CUTOFF_DAYS", "2"))
-REPORT_BACKFILL_WINDOW_DAYS = int(os.getenv("REPORT_BACKFILL_WINDOW_DAYS", "7"))
+REPORT_EDIT_CUTOFF_DAYS = int(os.getenv("REPORT_EDIT_CUTOFF_DAYS", "1"))
+REPORT_BACKFILL_WINDOW_DAYS = int(os.getenv("REPORT_BACKFILL_WINDOW_DAYS", "1"))
 REPORT_REVIEW_MANDATORY = os.getenv("REPORT_REVIEW_MANDATORY", "True").lower() in (
     "true",
     "1",
@@ -324,13 +324,15 @@ REPORT_REVIEW_MANDATORY = os.getenv("REPORT_REVIEW_MANDATORY", "True").lower() i
 
 # Leave configuration
 LEAVE_SELF_APPROVAL_FOR_ADMINS_AND_MANAGERS = os.getenv(
-    "LEAVE_SELF_APPROVAL_FOR_ADMINS_AND_MANAGERS", "True"
+    "LEAVE_SELF_APPROVAL_FOR_ADMINS_AND_MANAGERS", "False"
 ).lower() in ("true", "1", "yes")
 LEAVE_MAX_BACKDATE_DAYS = int(os.getenv("LEAVE_MAX_BACKDATE_DAYS", "7"))
 LEAVE_WEEKLY_OFF_DAYS = [
-    int(day.strip()) for day in os.getenv("LEAVE_WEEKLY_OFF_DAYS", "5").split(",") if day.strip()
+    int(day.strip()) for day in os.getenv("LEAVE_WEEKLY_OFF_DAYS", "5,6").split(",") if day.strip()
 ]
 LEAVE_YEAR_START_MONTH = int(os.getenv("LEAVE_YEAR_START_MONTH", "1"))
+LEAVE_REVERT_WINDOW_HOURS = int(os.getenv("LEAVE_REVERT_WINDOW_HOURS", "24"))
+LEAVE_REASON_MIN_LENGTH = int(os.getenv("LEAVE_REASON_MIN_LENGTH", "10"))
 
 
 # Notifications configuration
@@ -346,7 +348,7 @@ ANALYTICS_REPORT_EXPECTED_ROLES = [
 ]
 
 
-# Attendance configuration (placeholder defaults, all env-configurable)
+# Attendance configuration (company defaults, all env-configurable)
 ATTENDANCE_TRACKED_ROLES = [
     role.strip()
     for role in os.getenv("ATTENDANCE_TRACKED_ROLES", "employee,intern,student").split(",")
@@ -354,8 +356,14 @@ ATTENDANCE_TRACKED_ROLES = [
 ]
 ATTENDANCE_WORK_START_TIME = os.getenv("ATTENDANCE_WORK_START_TIME", "10:00")
 ATTENDANCE_GRACE_MINUTES = int(os.getenv("ATTENDANCE_GRACE_MINUTES", "15"))
-ATTENDANCE_FULL_DAY_MINUTES = int(os.getenv("ATTENDANCE_FULL_DAY_MINUTES", "480"))
-ATTENDANCE_HALF_DAY_MINUTES = int(os.getenv("ATTENDANCE_HALF_DAY_MINUTES", "240"))
+ATTENDANCE_FULL_DAY_MINUTES = int(os.getenv("ATTENDANCE_FULL_DAY_MINUTES", "300"))
+ATTENDANCE_HALF_DAY_MINUTES = int(os.getenv("ATTENDANCE_HALF_DAY_MINUTES", "150"))
+ATTENDANCE_LATE_MARKING_ENABLED = os.getenv("ATTENDANCE_LATE_MARKING_ENABLED", "False").lower() in (
+    "true",
+    "1",
+    "yes",
+)
+ATTENDANCE_CORRECTION_WINDOW_DAYS = int(os.getenv("ATTENDANCE_CORRECTION_WINDOW_DAYS", "3"))
 ATTENDANCE_DEBOUNCE_SECONDS = int(os.getenv("ATTENDANCE_DEBOUNCE_SECONDS", "120"))
 ATTENDANCE_ABSENT_CUTOFF_TIME = os.getenv("ATTENDANCE_ABSENT_CUTOFF_TIME", "12:00")
 ATTENDANCE_MAX_RANGE_DAYS = int(os.getenv("ATTENDANCE_MAX_RANGE_DAYS", "366"))

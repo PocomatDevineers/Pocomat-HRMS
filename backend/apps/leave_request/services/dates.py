@@ -20,14 +20,14 @@ def get_leave_year(target_date: date | None = None) -> int:
 def get_working_dates(start_date: date, end_date: date) -> list[date]:
     """Return ordered working dates in `[start_date, end_date]`.
 
-    Excludes configured `LEAVE_WEEKLY_OFF_DAYS` (default `[5]`) and `Holiday` rows
+    Excludes configured `LEAVE_WEEKLY_OFF_DAYS` (default `[5, 6]`) and `Holiday` rows
     fetched in a single range query. Returns `[]` if `end_date < start_date` or no
     working days fall in the range.
     """
     if end_date < start_date:
         return []
 
-    weekly_off = set(getattr(settings, "LEAVE_WEEKLY_OFF_DAYS", [5]))
+    weekly_off = set(getattr(settings, "LEAVE_WEEKLY_OFF_DAYS", [5, 6]))
     holidays = set(
         Holiday.objects.filter(date__gte=start_date, date__lte=end_date).values_list(
             "date", flat=True

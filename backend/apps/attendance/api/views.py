@@ -199,17 +199,22 @@ class AttendanceCorrectionListCreateView(generics.ListCreateAPIView):
 
     @extend_schema(
         tags=["Attendance"],
-        summary="Create an attendance correction (Admin or Department Manager, never self)",
+        summary="Create an attendance correction (Admin only, never self, within correction window)",
         request=AttendanceCorrectionCreateRequestSerializer,
         responses={
             201: AttendanceCorrectionSerializer,
             400: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Validation error."),
             403: OpenApiResponse(
-                response=ErrorEnvelopeSerializer, description="Cannot correct own attendance."
+                response=ErrorEnvelopeSerializer,
+                description="Admin role required or cannot correct own attendance.",
             ),
             404: OpenApiResponse(
                 response=ErrorEnvelopeSerializer,
-                description="Target user not found or out of scope.",
+                description="Target user not found.",
+            ),
+            409: OpenApiResponse(
+                response=ErrorEnvelopeSerializer,
+                description="Attendance correction window closed.",
             ),
         },
     )

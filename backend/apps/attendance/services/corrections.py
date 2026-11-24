@@ -1,19 +1,19 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
+from django.conf import settings
 from django.db import transaction
 
 from accounts.models import User, UserRole
 from attendance.models import AttendanceCorrection, AttendanceDay, AttendanceStatus
 from attendance.services.recompute import recompute_attendance
 from core.api.exceptions import (
-    NotFoundAppError,
+    ConflictAppError,
     PermissionDeniedAppError,
     ValidationAppError,
 )
-from core.services import record_audit
+from core.services import business_today, record_audit
 from notifications.models import NotificationType
 from notifications.services import create_notification, render_attendance_corrected
-from organization.services import can_manage_user, get_visible_user_ids
 
 
 @transaction.atomic
@@ -28,20 +28,33 @@ def create_correction(
     status_override: str | None = None,
     ip_address: str | None = None,
 ) -> tuple[AttendanceCorrection, AttendanceDay | None]:
-    """Create an immutable AttendanceCorrection, recompute that day, audit, and notify."""
+    """Create an immutable AttendanceCorrection (Admin only, within window), recompute, audit, and notify."""
+    if actor is None or not getattr(actor, "is_authenticated", False) or not actor.is_active:
+        raise PermissionDeniedAppError(
+            "Only admins may create attendance corrections.",
+            code="permission_denied",
+        )
+
+    if actor.role != UserRole.ADMIN:
+        raise PermissionDeniedAppError(
+            "Only admins may create attendance corrections.",
+            code="permission_denied",
+        )
+
     if actor.pk == target_user.pk:
         raise PermissionDeniedAppError(
             "You cannot correct your own attendance.",
             code="cannot_correct_own_attendance",
         )
 
-    # Scope enforcement: out-of-scope user IDs return 404 (not 403)
-    if actor.role != UserRole.ADMIN:
-        if target_user.role == UserRole.ADMIN:
-            raise NotFoundAppError("User not found.", code="not_found")
-        visible_ids = set(get_visible_user_ids(actor))
-        if target_user.id not in visible_ids or not can_manage_user(actor, target_user):
-            raise NotFoundAppError("User not found.", code="not_found")
+    today = business_today()
+    window_days = int(getattr(settings, "ATTENDANCE_CORRECTION_WINDOW_DAYS", 3))
+    earliest_allowed = today - timedelta(days=window_days)
+    if target_date > today or target_date < earliest_allowed:
+        raise ConflictAppError(
+            f"Attendance corrections are only allowed from {earliest_allowed.isoformat()} through {today.isoformat()}.",
+            code="correction_window_closed",
+        )
 
     cleaned_reason = (reason or "").strip()
     if not cleaned_reason:
