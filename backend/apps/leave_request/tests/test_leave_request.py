@@ -3,6 +3,7 @@ from decimal import Decimal
 
 import pytest
 from django.test import override_settings
+from django.utils import timezone
 
 from accounts.models import UserRole
 from core.models import AuditLog
@@ -41,14 +42,16 @@ class TestLeaveDayCountingAndValidation:
         lt = create_leave_type(name="Annual", code="AL", is_paid=True, tracks_balance=True)
         today = business_today()
 
-        # Pick a future Friday..Monday span (Fri, Sat[off], Sun, Mon) in the same leave year
+        # Pick a future Friday..Tuesday span (Fri, Sat[off], Sun[off], Mon, Tue[holiday]) in the same leave year
         friday = _next_weekday(today, 4)
-        if get_leave_year(friday) != get_leave_year(friday + timedelta(days=3)):
+        if get_leave_year(friday) != get_leave_year(friday + timedelta(days=4)):
             friday = date(friday.year + 1, 1, 8)
             friday = _next_weekday(friday, 4)
         saturday = friday + timedelta(days=1)
         sunday = friday + timedelta(days=2)
         monday = friday + timedelta(days=3)
+        tuesday = friday + timedelta(days=4)
+        wednesday = friday + timedelta(days=5)
 
         create_leave_balance(
             user=emp,
@@ -56,18 +59,19 @@ class TestLeaveDayCountingAndValidation:
             year=get_leave_year(friday),
             allocated_days=Decimal("10.0"),
         )
-        # Mark Sunday as a Holiday -> Fri..Mon has 2 working days (Fri & Mon; Sat=off, Sun=holiday)
-        create_holiday(holiday_date=sunday, name="Test Holiday")
+        # Mark Tuesday as a Holiday -> Fri..Tue has 2 working days (Fri & Mon; Sat/Sun=weekly off, Tue=holiday)
+        create_holiday(holiday_date=tuesday, name="Test Holiday")
 
         client = auth_client(emp)
 
-        # Zero working days (Saturday only) -> rejected
+        # Zero working days (Saturday..Sunday weekend) -> rejected
         zero_resp = client.post(
             "/api/v1/leave-requests",
             {
                 "leave_type_id": str(lt.id),
                 "start_date": saturday.isoformat(),
-                "end_date": saturday.isoformat(),
+                "end_date": sunday.isoformat(),
+                "reason": "Weekend off test request",
             },
             format="json",
         )
@@ -82,34 +86,36 @@ class TestLeaveDayCountingAndValidation:
                 "start_date": friday.isoformat(),
                 "end_date": monday.isoformat(),
                 "is_half_day": True,
+                "reason": "Invalid multi-day half-day request",
             },
             format="json",
         )
         assert bad_half.status_code == 400
         assert bad_half.json()["error"]["code"] == "invalid_half_day"
 
-        # Multi-day span excludes Saturday (weekly off) and Sunday (holiday) -> 2.0 days
+        # Multi-day span excludes Saturday & Sunday (weekly off) and Tuesday (holiday) -> 2.0 days
         ok_multi = client.post(
             "/api/v1/leave-requests",
             {
                 "leave_type_id": str(lt.id),
                 "start_date": friday.isoformat(),
-                "end_date": monday.isoformat(),
+                "end_date": tuesday.isoformat(),
+                "reason": "Family event and travel",
             },
             format="json",
         )
         assert ok_multi.status_code == 201
         assert ok_multi.json()["days_count"] == "2.0"
 
-        # Valid half-day on next Tuesday -> 0.5 days
-        tuesday = monday + timedelta(days=1)
+        # Valid half-day on Wednesday -> 0.5 days
         ok_half = client.post(
             "/api/v1/leave-requests",
             {
                 "leave_type_id": str(lt.id),
-                "start_date": tuesday.isoformat(),
-                "end_date": tuesday.isoformat(),
+                "start_date": wednesday.isoformat(),
+                "end_date": wednesday.isoformat(),
                 "is_half_day": True,
+                "reason": "Half-day dental checkup",
             },
             format="json",
         )
@@ -130,6 +136,7 @@ class TestLeaveDayCountingAndValidation:
                 "leave_type_id": str(lt.id),
                 "start_date": old_day.isoformat(),
                 "end_date": old_day.isoformat(),
+                "reason": "Backdated beyond max window",
             },
             format="json",
         )
@@ -146,6 +153,7 @@ class TestLeaveDayCountingAndValidation:
                 "leave_type_id": str(lt.id),
                 "start_date": next_dec.isoformat(),
                 "end_date": date(next_dec.year + 1, 1, 2).isoformat(),
+                "reason": "Cross year boundary request",
             },
             format="json",
         )
@@ -162,6 +170,7 @@ class TestLeaveDayCountingAndValidation:
                     "leave_type_id": str(lt.id),
                     "start_date": mar_30.isoformat(),
                     "end_date": apr_2.isoformat(),
+                    "reason": "Cross fiscal year boundary",
                 },
                 format="json",
             )
@@ -189,6 +198,7 @@ class TestLeaveDayCountingAndValidation:
                     "leave_type_id": str(lt.id),
                     "start_date": date(target_year, 6, 29).isoformat(),
                     "end_date": date(target_year, 7, 2).isoformat(),
+                    "reason": "Crossing July fiscal boundary",
                 },
                 format="json",
             )
@@ -205,6 +215,7 @@ class TestLeaveDayCountingAndValidation:
                     "leave_type_id": str(lt.id),
                     "start_date": june_day.isoformat(),
                     "end_date": june_day.isoformat(),
+                    "reason": "June request in previous year",
                 },
                 format="json",
             )
@@ -217,6 +228,7 @@ class TestLeaveDayCountingAndValidation:
                     "leave_type_id": str(lt.id),
                     "start_date": july_day.isoformat(),
                     "end_date": july_day.isoformat(),
+                    "reason": "July request in target year",
                 },
                 format="json",
             )
@@ -229,7 +241,7 @@ class TestLeaveDayCountingAndValidation:
         client = auth_client(emp)
         today = business_today()
 
-        # Custom weekly off Sat + Sun ([5, 6]): Fri..Mon counts 2 working days (Fri, Mon)
+        # Weekly off Sat + Sun ([5, 6]): Fri..Mon counts 2 working days (Fri, Mon)
         friday = _next_weekday(today, 4)
         if get_leave_year(friday) != get_leave_year(friday + timedelta(days=3)):
             friday = _next_weekday(date(friday.year + 1, 1, 8), 4)
@@ -242,6 +254,7 @@ class TestLeaveDayCountingAndValidation:
                     "leave_type_id": str(lt.id),
                     "start_date": friday.isoformat(),
                     "end_date": monday.isoformat(),
+                    "reason": "Weekend span working day count",
                 },
                 format="json",
             )
@@ -257,22 +270,24 @@ class TestLeaveDayCountingAndValidation:
                     "leave_type_id": str(lt.id),
                     "start_date": too_far.isoformat(),
                     "end_date": too_far.isoformat(),
+                    "reason": "Too far backdated leave",
                 },
                 format="json",
             )
             assert bad.status_code == 400
             assert bad.json()["error"]["code"] == "leave_backdate_limit_exceeded"
 
-            # Find a working day within the last 3 days
+            # Find a working day within the last 3 days (skip Sat=5, Sun=6)
             recent = today - timedelta(days=1)
-            if recent.weekday() == 5:
-                recent = today - timedelta(days=2)
+            while recent.weekday() in (5, 6):
+                recent -= timedelta(days=1)
             ok = client.post(
                 "/api/v1/leave-requests",
                 {
                     "leave_type_id": str(lt.id),
                     "start_date": recent.isoformat(),
                     "end_date": recent.isoformat(),
+                    "reason": "Recent backdated leave within window",
                 },
                 format="json",
             )
@@ -308,6 +323,7 @@ class TestLeaveBalancesReservationOverlapAndCancel:
                 "leave_type_id": str(lt.id),
                 "start_date": mon1.isoformat(),
                 "end_date": mon1.isoformat(),
+                "reason": "Request without balance row",
             },
             format="json",
         )
@@ -321,6 +337,7 @@ class TestLeaveBalancesReservationOverlapAndCancel:
                 "leave_type_id": str(lt_untracked.id),
                 "start_date": thu1.isoformat(),
                 "end_date": thu1.isoformat(),
+                "reason": "Untracked unpaid leave day",
             },
             format="json",
         )
@@ -337,7 +354,7 @@ class TestLeaveBalancesReservationOverlapAndCancel:
                 "leave_type_id": str(lt.id),
                 "start_date": mon1.isoformat(),
                 "end_date": mon1.isoformat(),
-                "reason": "Day 1",
+                "reason": "Planned annual leave day 1",
             },
             format="json",
         )
@@ -352,6 +369,7 @@ class TestLeaveBalancesReservationOverlapAndCancel:
                 "leave_type_id": str(lt.id),
                 "start_date": mon1.isoformat(),
                 "end_date": tue1.isoformat(),
+                "reason": "Overlapping leave request",
             },
             format="json",
         )
@@ -365,6 +383,7 @@ class TestLeaveBalancesReservationOverlapAndCancel:
                 "leave_type_id": str(lt.id),
                 "start_date": tue1.isoformat(),
                 "end_date": wed1.isoformat(),
+                "reason": "Overdraw leave balance test",
             },
             format="json",
         )
@@ -426,6 +445,7 @@ class TestLeaveBalancesReservationOverlapAndCancel:
                 "leave_type_id": str(lt.id),
                 "start_date": mon1.isoformat(),
                 "end_date": mon1.isoformat(),
+                "reason": "Re-requesting cancelled date",
             },
             format="json",
         )
@@ -472,6 +492,7 @@ class TestLeaveBalancesReservationOverlapAndCancel:
                 "leave_type_id": str(lt.id),
                 "start_date": mon.isoformat(),
                 "end_date": mon.isoformat(),
+                "reason": "Initial request to be cancelled",
             },
             format="json",
         )
@@ -488,6 +509,7 @@ class TestLeaveBalancesReservationOverlapAndCancel:
                 "leave_type_id": str(lt.id),
                 "start_date": mon.isoformat(),
                 "end_date": mon.isoformat(),
+                "reason": "Request to be rejected by admin",
             },
             format="json",
         )
@@ -508,6 +530,7 @@ class TestLeaveBalancesReservationOverlapAndCancel:
                 "leave_type_id": str(lt.id),
                 "start_date": mon.isoformat(),
                 "end_date": mon.isoformat(),
+                "reason": "Request to be approved by admin",
             },
             format="json",
         )
@@ -527,6 +550,7 @@ class TestLeaveBalancesReservationOverlapAndCancel:
                 "leave_type_id": str(lt.id),
                 "start_date": mon.isoformat(),
                 "end_date": tue.isoformat(),
+                "reason": "Overlapping with approved request",
             },
             format="json",
         )
@@ -552,13 +576,14 @@ class TestLeaveBalancesReservationOverlapAndCancel:
                 "leave_type_id": str(lt.id),
                 "start_date": future_mon.isoformat(),
                 "end_date": future_mon.isoformat(),
+                "reason": "Pending request for cancel test",
             },
             format="json",
         )
         assert r_pend.status_code == 201
         r_pend_id = r_pend.json()["id"]
 
-        # Admin cannot cancel someone else's request
+        # Admin cannot cancel someone else's pending request
         assert admin_client.post(f"/api/v1/leave-requests/{r_pend_id}/cancel").status_code == 403
 
         # Requester cancels pending request
@@ -665,60 +690,63 @@ class TestApprovalScopeSelfApprovalAndAdminEndpoints:
         create_leave_balance(user=intern, leave_type=lt, year=year, allocated_days=Decimal("5.0"))
         create_leave_balance(user=student, leave_type=lt, year=year, allocated_days=Decimal("3.0"))
 
-        # 1. Self-approval ON (default True): Admin & Manager requests auto-approve
-        mgr_auto = auth_client(eng_mgr_a).post(
-            "/api/v1/leave-requests",
-            {
-                "leave_type_id": str(lt.id),
-                "start_date": mon.isoformat(),
-                "end_date": mon.isoformat(),
-            },
-            format="json",
-        )
-        assert mgr_auto.status_code == 201
-        assert mgr_auto.json()["status"] == LeaveRequestStatus.APPROVED
-        assert AuditLog.objects.filter(
-            action="leave_request.auto_approved", target_id=mgr_auto.json()["id"]
-        ).exists()
-
-        # 2. Self-approval OFF: stays pending, cannot self-decide, peer Admin must decide
-        with override_settings(LEAVE_SELF_APPROVAL_FOR_ADMINS_AND_MANAGERS=False):
-            admin_req = auth_client(admin_one).post(
+        # 1. Self-approval ON (when enabled via override): Admin & Manager requests auto-approve
+        with override_settings(LEAVE_SELF_APPROVAL_FOR_ADMINS_AND_MANAGERS=True):
+            mgr_auto = auth_client(eng_mgr_a).post(
                 "/api/v1/leave-requests",
                 {
                     "leave_type_id": str(lt.id),
                     "start_date": mon.isoformat(),
                     "end_date": mon.isoformat(),
+                    "reason": "Manager auto-approved personal day",
                 },
                 format="json",
             )
-            assert admin_req.status_code == 201
-            assert admin_req.json()["status"] == LeaveRequestStatus.PENDING
-            admin_req_id = admin_req.json()["id"]
+            assert mgr_auto.status_code == 201
+            assert mgr_auto.json()["status"] == LeaveRequestStatus.APPROVED
+            assert AuditLog.objects.filter(
+                action="leave_request.auto_approved", target_id=mgr_auto.json()["id"]
+            ).exists()
 
-            # Self-decision blocked
-            self_dec = auth_client(admin_one).post(
-                f"/api/v1/leave-requests/{admin_req_id}/decide",
-                {"decision": "approved"},
-                format="json",
-            )
-            assert self_dec.status_code == 403
+        # 2. Self-approval OFF (default False): stays pending, cannot self-decide, peer Admin must decide
+        admin_req = auth_client(admin_one).post(
+            "/api/v1/leave-requests",
+            {
+                "leave_type_id": str(lt.id),
+                "start_date": mon.isoformat(),
+                "end_date": mon.isoformat(),
+                "reason": "Admin personal leave requiring peer approval",
+            },
+            format="json",
+        )
+        assert admin_req.status_code == 201
+        assert admin_req.json()["status"] == LeaveRequestStatus.PENDING
+        admin_req_id = admin_req.json()["id"]
 
-            # Another Admin approves
-            peer_dec = auth_client(admin_two).post(
-                f"/api/v1/leave-requests/{admin_req_id}/decide",
-                {"decision": "approved"},
-                format="json",
-            )
-            assert peer_dec.status_code == 201
+        # Self-decision blocked
+        self_dec = auth_client(admin_one).post(
+            f"/api/v1/leave-requests/{admin_req_id}/decide",
+            {"decision": "approved"},
+            format="json",
+        )
+        assert self_dec.status_code == 403
 
-        # 3. Multi-department employee request: ENG co-manager or OPS manager can decide; PRD manager gets 404
+        # Another Admin approves
+        peer_dec = auth_client(admin_two).post(
+            f"/api/v1/leave-requests/{admin_req_id}/decide",
+            {"decision": "approved"},
+            format="json",
+        )
+        assert peer_dec.status_code == 201
+
+        # 3. Multi-department employee request: ENG co-manager & OPS manager can read on /team, but CANNOT decide (403); Admin decides (201)
         emp_req = auth_client(multi_emp).post(
             "/api/v1/leave-requests",
             {
                 "leave_type_id": str(lt.id),
                 "start_date": mon.isoformat(),
                 "end_date": mon.isoformat(),
+                "reason": "Employee annual leave for family trip",
             },
             format="json",
         )
@@ -743,27 +771,46 @@ class TestApprovalScopeSelfApprovalAndAdminEndpoints:
             for r in auth_client(ops_mgr).get("/api/v1/leave-requests/team").json()["results"]
         ]
 
-        # OPS manager approves multi_emp's request
+        # Department manager cannot decide leave requests -> 403; Admin approves -> 201
         ops_dec = auth_client(ops_mgr).post(
             f"/api/v1/leave-requests/{emp_req_id}/decide",
             {"decision": "approved"},
             format="json",
         )
-        assert ops_dec.status_code == 201
+        assert ops_dec.status_code == 403
+        assert ops_dec.json()["error"]["code"] == "cannot_decide_leave_request"
 
-        # 4. Intern and Student use the same rules with their allocated balances
+        admin_dec = auth_client(admin_one).post(
+            f"/api/v1/leave-requests/{emp_req_id}/decide",
+            {"decision": "approved"},
+            format="json",
+        )
+        assert admin_dec.status_code == 201
+
+        # 4. Intern and Student use the same rules with their allocated balances (manager 403, Admin 201)
         intern_req = auth_client(intern).post(
             "/api/v1/leave-requests",
             {
                 "leave_type_id": str(lt.id),
                 "start_date": tue.isoformat(),
                 "end_date": tue.isoformat(),
+                "reason": "Intern university exam day",
             },
             format="json",
         )
         assert intern_req.status_code == 201
         assert (
             auth_client(eng_mgr_b)
+            .post(
+                f"/api/v1/leave-requests/{intern_req.json()['id']}/decide",
+                {"decision": "approved"},
+                format="json",
+            )
+            .status_code
+            == 403
+        )
+        assert (
+            auth_client(admin_one)
             .post(
                 f"/api/v1/leave-requests/{intern_req.json()['id']}/decide",
                 {"decision": "approved"},
@@ -832,67 +879,70 @@ class TestApprovalScopeSelfApprovalAndAdminEndpoints:
         for u in (admin_one, eng_mgr, emp, intern, student):
             create_leave_balance(user=u, leave_type=lt, year=year, allocated_days=Decimal("10.0"))
 
-        # Self-approval ON: Admin auto-approves on submit and deducts balance
-        admin_auto = auth_client(admin_one).post(
-            "/api/v1/leave-requests",
-            {
-                "leave_type_id": str(lt.id),
-                "start_date": mon.isoformat(),
-                "end_date": mon.isoformat(),
-            },
-            format="json",
-        )
-        assert admin_auto.status_code == 201
-        assert admin_auto.json()["status"] == LeaveRequestStatus.APPROVED
-        assert LeaveBalance.objects.get(
-            user=admin_one, leave_type=lt, year=year
-        ).used_days == Decimal("1.0")
-
-        # Self-approval OFF: department manager stays pending, cannot self-decide, another Admin decides
-        with override_settings(LEAVE_SELF_APPROVAL_FOR_ADMINS_AND_MANAGERS=False):
-            mgr_req = auth_client(eng_mgr).post(
+        # Self-approval ON (when enabled via override): Admin auto-approves on submit and deducts balance
+        with override_settings(LEAVE_SELF_APPROVAL_FOR_ADMINS_AND_MANAGERS=True):
+            admin_auto = auth_client(admin_one).post(
                 "/api/v1/leave-requests",
                 {
                     "leave_type_id": str(lt.id),
                     "start_date": mon.isoformat(),
                     "end_date": mon.isoformat(),
+                    "reason": "Admin auto-approved leave day",
                 },
                 format="json",
             )
-            assert mgr_req.status_code == 201
-            assert mgr_req.json()["status"] == LeaveRequestStatus.PENDING
-            mgr_req_id = mgr_req.json()["id"]
+            assert admin_auto.status_code == 201
+            assert admin_auto.json()["status"] == LeaveRequestStatus.APPROVED
+            assert LeaveBalance.objects.get(
+                user=admin_one, leave_type=lt, year=year
+            ).used_days == Decimal("1.0")
 
-            # Manager cannot self-decide
-            assert (
-                auth_client(eng_mgr)
-                .post(
-                    f"/api/v1/leave-requests/{mgr_req_id}/decide",
-                    {"decision": "approved"},
-                    format="json",
-                )
-                .status_code
-                == 403
-            )
-            # Admin approves manager's request
-            assert (
-                auth_client(admin_two)
-                .post(
-                    f"/api/v1/leave-requests/{mgr_req_id}/decide",
-                    {"decision": "approved"},
-                    format="json",
-                )
-                .status_code
-                == 201
-            )
+        # Self-approval OFF (default): department manager stays pending, cannot self-decide, Admin decides
+        mgr_req = auth_client(eng_mgr).post(
+            "/api/v1/leave-requests",
+            {
+                "leave_type_id": str(lt.id),
+                "start_date": mon.isoformat(),
+                "end_date": mon.isoformat(),
+                "reason": "Manager leave request requiring admin approval",
+            },
+            format="json",
+        )
+        assert mgr_req.status_code == 201
+        assert mgr_req.json()["status"] == LeaveRequestStatus.PENDING
+        mgr_req_id = mgr_req.json()["id"]
 
-        # Employee, Intern, Student cannot decide own or others' requests
+        # Manager cannot self-decide
+        assert (
+            auth_client(eng_mgr)
+            .post(
+                f"/api/v1/leave-requests/{mgr_req_id}/decide",
+                {"decision": "approved"},
+                format="json",
+            )
+            .status_code
+            == 403
+        )
+        # Admin approves manager's request
+        assert (
+            auth_client(admin_two)
+            .post(
+                f"/api/v1/leave-requests/{mgr_req_id}/decide",
+                {"decision": "approved"},
+                format="json",
+            )
+            .status_code
+            == 201
+        )
+
+        # Employee, Intern, Student, and Department Manager cannot decide own or others' requests
         emp_req = auth_client(emp).post(
             "/api/v1/leave-requests",
             {
                 "leave_type_id": str(lt.id),
                 "start_date": tue.isoformat(),
                 "end_date": tue.isoformat(),
+                "reason": "Employee leave request for Tuesday",
             },
             format="json",
         )
@@ -933,7 +983,10 @@ class TestApprovalScopeSelfApprovalAndAdminEndpoints:
             .status_code
             == 404
         )
-        # ENG manager (manages ENG) -> 201
+        # ENG manager (manages ENG) can read team requests (200) but cannot decide -> 403
+        team_resp = auth_client(eng_mgr).get("/api/v1/leave-requests/team")
+        assert team_resp.status_code == 200
+        assert emp_req_id in [r["id"] for r in team_resp.json()["results"]]
         assert (
             auth_client(eng_mgr)
             .post(
@@ -942,8 +995,150 @@ class TestApprovalScopeSelfApprovalAndAdminEndpoints:
                 format="json",
             )
             .status_code
+            == 403
+        )
+        # Admin approves -> 201
+        assert (
+            auth_client(admin_one)
+            .post(
+                f"/api/v1/leave-requests/{emp_req_id}/decide",
+                {"decision": "approved"},
+                format="json",
+            )
+            .status_code
             == 201
         )
+
+    def test_revert_window_23h_vs_24h_balance_restore_and_reason_min_length(self, auth_client):
+        admin = create_admin()
+        emp = create_user(role=UserRole.EMPLOYEE)
+        lt = create_leave_type(name="Annual", code="ALREV", is_paid=True, tracks_balance=True)
+        today = business_today()
+        mon = _next_weekday(today, 0)
+        tue = mon + timedelta(days=1)
+        wed = mon + timedelta(days=2)
+        year = get_leave_year(mon)
+
+        create_leave_balance(user=emp, leave_type=lt, year=year, allocated_days=Decimal("10.0"))
+        emp_client = auth_client(emp)
+        admin_client = auth_client(admin)
+
+        # 1. Leave reason too short (< 10 chars) or blank rejected with 400 validation_error
+        for bad_reason in ("", "   ", "Too short"):
+            short_resp = emp_client.post(
+                "/api/v1/leave-requests",
+                {
+                    "leave_type_id": str(lt.id),
+                    "start_date": mon.isoformat(),
+                    "end_date": mon.isoformat(),
+                    "reason": bad_reason,
+                },
+                format="json",
+            )
+            assert short_resp.status_code == 400
+            assert short_resp.json()["error"]["code"] == "validation_error"
+            assert "reason" in short_resp.json()["error"]["details"]
+
+        # 2. Revert allowed at 23 hours after approval -> restores balance to 0.0
+        r_23h = emp_client.post(
+            "/api/v1/leave-requests",
+            {
+                "leave_type_id": str(lt.id),
+                "start_date": mon.isoformat(),
+                "end_date": mon.isoformat(),
+                "reason": "Medical appointment at hospital",
+            },
+            format="json",
+        )
+        assert r_23h.status_code == 201
+        r_23h_id = r_23h.json()["id"]
+
+        dec_23h = admin_client.post(
+            f"/api/v1/leave-requests/{r_23h_id}/decide",
+            {"decision": "approved"},
+            format="json",
+        )
+        assert dec_23h.status_code == 201
+        assert LeaveBalance.objects.get(user=emp, leave_type=lt, year=year).used_days == Decimal(
+            "1.0"
+        )
+
+        # Backdate decided_at to 23 hours ago (within 24h revert window)
+        LeaveDecision.objects.filter(pk=dec_23h.json()["id"]).update(
+            decided_at=timezone.now() - timedelta(hours=23)
+        )
+        revert_ok = admin_client.post(
+            f"/api/v1/leave-requests/{r_23h_id}/cancel",
+            {"reason": "Reverted within 24h window"},
+            format="json",
+        )
+        assert revert_ok.status_code == 200
+        assert revert_ok.json()["status"] == LeaveRequestStatus.CANCELLED
+        assert LeaveBalance.objects.get(user=emp, leave_type=lt, year=year).used_days == Decimal(
+            "0.0"
+        )
+
+        # 3. Revert rejected after 24 hours with 409 leave_revert_window_closed
+        r_25h = emp_client.post(
+            "/api/v1/leave-requests",
+            {
+                "leave_type_id": str(lt.id),
+                "start_date": tue.isoformat(),
+                "end_date": tue.isoformat(),
+                "reason": "Family wedding out of town",
+            },
+            format="json",
+        )
+        assert r_25h.status_code == 201
+        r_25h_id = r_25h.json()["id"]
+
+        dec_25h = admin_client.post(
+            f"/api/v1/leave-requests/{r_25h_id}/decide",
+            {"decision": "approved"},
+            format="json",
+        )
+        assert dec_25h.status_code == 201
+        LeaveDecision.objects.filter(pk=dec_25h.json()["id"]).update(
+            decided_at=timezone.now() - timedelta(hours=24, minutes=5)
+        )
+
+        revert_late = emp_client.post(
+            f"/api/v1/leave-requests/{r_25h_id}/cancel",
+            {"reason": "Too late to revert"},
+            format="json",
+        )
+        assert revert_late.status_code == 409
+        assert revert_late.json()["error"]["code"] == "leave_revert_window_closed"
+        assert LeaveBalance.objects.get(user=emp, leave_type=lt, year=year).used_days == Decimal(
+            "1.0"
+        )
+
+        # 4. Auto-approved request uses created_at for 24h revert window
+        lt_auto = create_leave_type(
+            name="Auto Leave",
+            code="AUTO",
+            is_paid=False,
+            tracks_balance=False,
+            requires_approval=False,
+        )
+        r_auto = emp_client.post(
+            "/api/v1/leave-requests",
+            {
+                "leave_type_id": str(lt_auto.id),
+                "start_date": wed.isoformat(),
+                "end_date": wed.isoformat(),
+                "reason": "Auto-approved personal errand",
+            },
+            format="json",
+        )
+        assert r_auto.status_code == 201
+        r_auto_id = r_auto.json()["id"]
+        LeaveRequest.objects.filter(pk=r_auto_id).update(
+            created_at=timezone.now() - timedelta(hours=25)
+        )
+        revert_auto_late = emp_client.post(f"/api/v1/leave-requests/{r_auto_id}/cancel")
+        assert revert_auto_late.status_code == 409
+        assert revert_auto_late.json()["error"]["code"] == "leave_revert_window_closed"
 
     def test_bulk_allocate_by_department_and_role_combined_with_audit(self, auth_client):
         admin = create_admin()

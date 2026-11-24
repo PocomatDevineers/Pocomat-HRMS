@@ -17,6 +17,33 @@ def get_leave_year(target_date: date | None = None) -> int:
     return resolved.year if resolved.month >= start_month else resolved.year - 1
 
 
+def get_working_dates(start_date: date, end_date: date) -> list[date]:
+    """Return ordered working dates in `[start_date, end_date]`.
+
+    Excludes configured `LEAVE_WEEKLY_OFF_DAYS` (default `[5, 6]`) and `Holiday` rows
+    fetched in a single range query. Returns `[]` if `end_date < start_date` or no
+    working days fall in the range.
+    """
+    if end_date < start_date:
+        return []
+
+    weekly_off = set(getattr(settings, "LEAVE_WEEKLY_OFF_DAYS", [5, 6]))
+    holidays = set(
+        Holiday.objects.filter(date__gte=start_date, date__lte=end_date).values_list(
+            "date", flat=True
+        )
+    )
+
+    working: list[date] = []
+    cursor = start_date
+    one_day = timedelta(days=1)
+    while cursor <= end_date:
+        if cursor.weekday() not in weekly_off and cursor not in holidays:
+            working.append(cursor)
+        cursor += one_day
+    return working
+
+
 def calculate_working_days(
     start_date: date,
     end_date: date,
@@ -38,21 +65,7 @@ def calculate_working_days(
             details={"is_half_day": ["Half-day leave requires start_date == end_date."]},
         )
 
-    weekly_off = set(getattr(settings, "LEAVE_WEEKLY_OFF_DAYS", [5]))
-    holidays = set(
-        Holiday.objects.filter(date__gte=start_date, date__lte=end_date).values_list(
-            "date", flat=True
-        )
-    )
-
-    working_days = 0
-    cursor = start_date
-    one_day = timedelta(days=1)
-    while cursor <= end_date:
-        if cursor.weekday() not in weekly_off and cursor not in holidays:
-            working_days += 1
-        cursor += one_day
-
+    working_days = len(get_working_dates(start_date, end_date))
     if working_days == 0:
         raise ValidationAppError(
             "Selected date range contains zero working days.",

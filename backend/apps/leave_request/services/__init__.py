@@ -4,7 +4,11 @@ from leave_request.services.balances import (
     create_leave_balance,
     get_pending_days,
 )
-from leave_request.services.dates import calculate_working_days, get_leave_year
+from leave_request.services.dates import (
+    calculate_working_days,
+    get_leave_year,
+    get_working_dates,
+)
 from leave_request.services.requests import (
     cancel_leave_request,
     decide_leave_request,
@@ -40,6 +44,7 @@ __all__ = [
     "get_pending_days",
     "get_team_leave_requests_queryset",
     "get_visible_leave_requests_queryset",
+    "get_working_dates",
     "is_admin_or_manager",
     "submit_leave_request",
     "update_leave_type",

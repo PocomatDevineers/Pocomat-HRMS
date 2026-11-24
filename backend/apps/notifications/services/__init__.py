@@ -7,6 +7,7 @@ from notifications.services.notifications import (
     prune_read_notifications,
 )
 from notifications.services.templates import (
+    render_attendance_corrected,
     render_leave_cancelled,
     render_leave_decided,
     render_leave_requested,
@@ -23,6 +24,7 @@ __all__ = [
     "mark_notification_read",
     "notify_many",
     "prune_read_notifications",
+    "render_attendance_corrected",
     "render_leave_cancelled",
     "render_leave_decided",
     "render_leave_requested",

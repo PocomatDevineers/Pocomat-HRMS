@@ -156,6 +156,9 @@ def create_holiday(
         after={"date": holiday.date.isoformat(), "name": holiday.name},
         ip_address=ip_address,
     )
+    from attendance.services import recompute_attendance
+
+    recompute_attendance(user_ids=None, date_from=holiday.date, date_to=holiday.date)
     return holiday
 
 
@@ -167,6 +170,7 @@ def delete_holiday(
     ip_address: str | None = None,
 ) -> None:
     before = {"date": holiday.date.isoformat(), "name": holiday.name}
+    holiday_date = holiday.date
     holiday_id = holiday.id
     holiday.delete()
     record_audit(
@@ -178,3 +182,6 @@ def delete_holiday(
         after=None,
         ip_address=ip_address,
     )
+    from attendance.services import recompute_attendance
+
+    recompute_attendance(user_ids=None, date_from=holiday_date, date_to=holiday_date)

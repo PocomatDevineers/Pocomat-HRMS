@@ -63,7 +63,7 @@ def _validate_report_date_for_create(report_date: date) -> None:
             details={"report_date": ["Report date cannot be in the future."]},
         )
 
-    backfill_days = int(getattr(settings, "REPORT_BACKFILL_WINDOW_DAYS", 7))
+    backfill_days = int(getattr(settings, "REPORT_BACKFILL_WINDOW_DAYS", 1))
     if (today - report_date).days > backfill_days:
         raise ValidationAppError(
             f"Reports cannot be backfilled more than {backfill_days} days in the past.",
@@ -90,7 +90,7 @@ def _ensure_report_editable(report: DailyReport) -> None:
         )
 
     today = business_today()
-    cutoff_days = int(getattr(settings, "REPORT_EDIT_CUTOFF_DAYS", 2))
+    cutoff_days = int(getattr(settings, "REPORT_EDIT_CUTOFF_DAYS", 1))
     if (today - report.report_date).days > cutoff_days:
         raise ValidationAppError(
             f"Reports can only be edited within {cutoff_days} days of the report date.",
