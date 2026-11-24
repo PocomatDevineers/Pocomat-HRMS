@@ -8,11 +8,18 @@ from leave_request.models import (
     LeaveBalance,
     LeaveDecision,
     LeaveDecisionChoice,
+    LeaveDocument,
+    LeaveReasonCategory,
     LeaveRequest,
     LeaveRequestAllocation,
     LeaveType,
 )
-from leave_request.services import format_month, get_balance_pending_days
+from leave_request.services import (
+    can_access_leave_documents,
+    format_month,
+    get_balance_pending_days,
+    is_proof_required,
+)
 
 
 class LeaveUserSummarySerializer(serializers.Serializer):
@@ -279,6 +286,9 @@ class LeaveDecisionSerializer(serializers.ModelSerializer):
 class LeaveRequestSerializer(serializers.ModelSerializer):
     requester = LeaveUserSummarySerializer(read_only=True)
     leave_type = LeaveTypeSerializer(read_only=True)
+    proof_required = serializers.SerializerMethodField()
+    has_proof = serializers.SerializerMethodField()
+    documents_count = serializers.SerializerMethodField()
     allocations = serializers.SerializerMethodField()
     decisions = serializers.SerializerMethodField()
 
@@ -291,7 +301,11 @@ class LeaveRequestSerializer(serializers.ModelSerializer):
             "start_date",
             "end_date",
             "is_half_day",
+            "reason_category",
             "reason",
+            "proof_required",
+            "has_proof",
+            "documents_count",
             "status",
             "days_count",
             "allocations",
@@ -300,6 +314,29 @@ class LeaveRequestSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         read_only_fields = fields
+
+    def _documents_count(self, obj: LeaveRequest) -> int:
+        annotated = getattr(obj, "documents_count_annotated", None)
+        if annotated is not None:
+            return int(annotated)
+        return obj.documents.count()
+
+    def get_proof_required(self, obj: LeaveRequest) -> bool:
+        return is_proof_required(obj.reason_category)
+
+    def get_has_proof(self, obj: LeaveRequest) -> bool:
+        return self._documents_count(obj) > 0
+
+    def get_documents_count(self, obj: LeaveRequest) -> int:
+        return self._documents_count(obj)
+
+    def to_representation(self, instance: LeaveRequest):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        viewer = getattr(request, "user", None) if request is not None else None
+        if viewer is not None and not can_access_leave_documents(viewer, instance):
+            data.pop("documents_count", None)
+        return data
 
     def get_allocations(self, obj: LeaveRequest) -> list[dict]:
         allocations = getattr(obj, "ordered_allocations", None)
@@ -323,7 +360,25 @@ class LeaveRequestCreateRequestSerializer(serializers.Serializer):
     start_date = serializers.DateField()
     end_date = serializers.DateField()
     is_half_day = serializers.BooleanField(default=False)
+    reason_category = serializers.ChoiceField(choices=LeaveReasonCategory.choices)
     reason = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class LeaveDocumentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = LeaveDocument
+        fields = [
+            "id",
+            "original_name",
+            "content_type",
+            "size_bytes",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+
+class LeaveDocumentUploadRequestSerializer(serializers.Serializer):
+    file = serializers.FileField(allow_empty_file=True)
 
 
 class LeaveRequestDecideRequestSerializer(serializers.Serializer):

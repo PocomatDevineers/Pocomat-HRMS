@@ -16,6 +16,7 @@ from leave_request.models import (
     LeaveBalance,
     LeaveDecision,
     LeaveDecisionChoice,
+    LeaveReasonCategory,
     LeaveRequest,
     LeaveRequestAllocation,
     LeaveRequestStatus,
@@ -23,6 +24,7 @@ from leave_request.models import (
 )
 from leave_request.services.balances import ensure_monthly_balances, get_balance_pending_days
 from leave_request.services.dates import format_month, split_working_days_by_month
+from leave_request.services.documents import is_proof_required, is_proof_upload_window_open
 from leave_request.services.scope import (
     can_decide_leave_request,
     get_leave_approvers,
@@ -46,6 +48,7 @@ def submit_leave_request(
     start_date: date,
     end_date: date,
     is_half_day: bool = False,
+    reason_category: str = "",
     reason: str = "",
     ip_address: str | None = None,
 ) -> LeaveRequest:
@@ -54,6 +57,18 @@ def submit_leave_request(
         raise ValidationAppError(
             "This leave type is inactive and cannot be requested.",
             code="leave_type_inactive",
+        )
+
+    cleaned_category = (reason_category or "").strip().lower()
+    if cleaned_category not in LeaveReasonCategory.values:
+        raise ValidationAppError(
+            "Invalid or missing leave reason category.",
+            code="validation_error",
+            details={
+                "reason_category": [
+                    f"Reason category is required and must be one of: {', '.join(LeaveReasonCategory.values)}."
+                ]
+            },
         )
 
     cleaned_reason = (reason or "").strip()
@@ -119,8 +134,9 @@ def submit_leave_request(
     self_approval_enabled = bool(
         getattr(settings, "LEAVE_SELF_APPROVAL_FOR_ADMINS_AND_MANAGERS", False)
     )
-    auto_approve = (not leave_type.requires_approval) or (
-        self_approval_enabled and is_admin_or_manager(actor)
+    proof_needed = is_proof_required(cleaned_category)
+    auto_approve = (not proof_needed) and (
+        (not leave_type.requires_approval) or (self_approval_enabled and is_admin_or_manager(actor))
     )
 
     balance_by_month: dict[date, LeaveBalance] = {}
@@ -183,6 +199,7 @@ def submit_leave_request(
         start_date=start_date,
         end_date=end_date,
         is_half_day=is_half_day,
+        reason_category=cleaned_category,
         reason=cleaned_reason,
         status=initial_status,
         days_count=days_count,
@@ -314,6 +331,21 @@ def decide_leave_request(
 
     before_status = locked_req.status
     if decision == LeaveDecisionChoice.APPROVED:
+        if is_proof_required(locked_req.reason_category) and not locked_req.documents.exists():
+            window_open, deadline_date = is_proof_upload_window_open(locked_req)
+            if not window_open and deadline_date is not None:
+                raise ConflictAppError(
+                    f"Proof document is required before approving this leave request, and the "
+                    f"upload deadline ({deadline_date.isoformat()} in Asia/Kathmandu) has passed "
+                    "without a document. This request stays pending and can only be rejected or cancelled.",
+                    code="leave_document_required",
+                )
+            raise ConflictAppError(
+                "A proof document is required before approving this leave request. "
+                "If the travel proof deadline has passed without a document, the request "
+                "stays pending and can only be rejected or cancelled.",
+                code="leave_document_required",
+            )
         if locked_req.leave_type.tracks_balance:
             allocations = list(
                 LeaveRequestAllocation.objects.filter(leave_request=locked_req)

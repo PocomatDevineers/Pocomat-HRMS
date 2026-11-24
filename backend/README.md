@@ -90,6 +90,13 @@ uv run python manage.py accrue_leave_balances --settings=config.settings.product
 
 Recommended production schedule: run `setup_leave_types` on deploy, and run `accrue_leave_balances` daily or at the start of each month (`--month YYYY-MM` defaults to the current month in `Asia/Kathmandu`; both commands support `--dry-run`). Correctness does not depend on the cron job because `submit_leave_request` and `GET /api/v1/me/leave-balances` also call `ensure_monthly_balances` lazily.
 
+### Private Leave Proof Documents Storage (`LEAVE_DOCUMENTS_ROOT`)
+
+Leave proof documents (`LeaveDocument`) are stored via `LEAVE_DOCUMENTS_STORAGE` (default `django.core.files.storage.FileSystemStorage`) under `LEAVE_DOCUMENTS_ROOT` (default `<BASE_DIR>/private_media/leave_documents`, outside `STATIC_ROOT` and `MEDIA_ROOT`, and never served via any public URL).
+
+- **Production Volume & Backups:** In production, mount `LEAVE_DOCUMENTS_ROOT` on a persistent, backed-up volume outside any web-server static/media location (or set `LEAVE_DOCUMENTS_STORAGE` to a private S3-compatible storage backend).
+- **Validation & Security Scope:** Files are stored under random UUID filenames (`<uuid4>.<ext>`) after verifying magic bytes (`PDF`, `JPEG`, `PNG`), bounded by `LEAVE_DOCUMENT_MAX_BYTES` (default `5242880` = 5 MB) and `LEAVE_DOCUMENT_MAX_PER_REQUEST` (default `5`), and served only through the authenticated `GET /api/v1/leave-requests/{id}/documents/{document_id}/download` endpoint (`Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`) to the requester and Admins. Virus/malware scanning is out of scope for now.
+
 ## Break-Glass Admin Recovery
 
 If no admin can log in (e.g. lost credentials or accidental lockout), recover access directly from the server using Django management commands — no public or unauthenticated recovery API endpoint exists.

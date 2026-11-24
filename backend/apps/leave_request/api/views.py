@@ -1,8 +1,10 @@
-from django.db.models import Prefetch
+from django.db.models import Count, Prefetch
+from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiExample, OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import generics, status
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -25,6 +27,8 @@ from leave_request.api.serializers import (
     LeaveBalanceSerializer,
     LeaveBalanceUpdateRequestSerializer,
     LeaveDecisionSerializer,
+    LeaveDocumentSerializer,
+    LeaveDocumentUploadRequestSerializer,
     LeaveRequestCancelRequestSerializer,
     LeaveRequestCreateRequestSerializer,
     LeaveRequestDecideRequestSerializer,
@@ -51,36 +55,46 @@ from leave_request.services import (
     create_leave_type,
     decide_leave_request,
     delete_holiday,
+    delete_leave_document,
     ensure_user_monthly_balances_for_active_types,
+    get_leave_document_for_download,
     get_team_leave_requests_queryset,
     get_visible_leave_requests_queryset,
+    list_leave_documents,
     parse_month_param,
     submit_leave_request,
     update_leave_type,
+    upload_leave_document,
 )
 from organization.models import Department
 
 
 def _optimized_leave_requests_queryset(base_qs):
-    return base_qs.select_related(
-        "requester",
-        "requester__profile",
-        "leave_type",
-    ).prefetch_related(
-        Prefetch(
-            "allocations",
-            queryset=LeaveRequestAllocation.objects.select_related("leave_balance").order_by(
-                "leave_balance__period_start"
+    return (
+        base_qs.select_related(
+            "requester",
+            "requester__profile",
+            "leave_type",
+        )
+        .annotate(
+            documents_count_annotated=Count("documents", distinct=True),
+        )
+        .prefetch_related(
+            Prefetch(
+                "allocations",
+                queryset=LeaveRequestAllocation.objects.select_related("leave_balance").order_by(
+                    "leave_balance__period_start"
+                ),
+                to_attr="ordered_allocations",
             ),
-            to_attr="ordered_allocations",
-        ),
-        Prefetch(
-            "decisions",
-            queryset=LeaveDecision.objects.select_related("decider", "decider__profile").order_by(
-                "-decided_at", "-created_at"
+            Prefetch(
+                "decisions",
+                queryset=LeaveDecision.objects.select_related(
+                    "decider", "decider__profile"
+                ).order_by("-decided_at", "-created_at"),
+                to_attr="ordered_decisions",
             ),
-            to_attr="ordered_decisions",
-        ),
+        )
     )
 
 
@@ -163,6 +177,7 @@ class LeaveRequestListCreateView(generics.ListCreateAPIView):
                     "start_date": "2026-11-24",
                     "end_date": "2026-11-25",
                     "is_half_day": False,
+                    "reason_category": "travel",
                     "reason": "Family event out of town",
                 },
                 request_only=True,
@@ -182,7 +197,10 @@ class LeaveRequestListCreateView(generics.ListCreateAPIView):
             **validated,
         )
         req = _optimized_leave_requests_queryset(LeaveRequest.objects.filter(pk=req.pk)).get()
-        return Response(LeaveRequestSerializer(req).data, status=status.HTTP_201_CREATED)
+        return Response(
+            LeaveRequestSerializer(req, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class LeaveRequestDetailView(generics.RetrieveAPIView):
@@ -263,7 +281,10 @@ class LeaveRequestCancelView(APIView):
         cancelled = _optimized_leave_requests_queryset(
             LeaveRequest.objects.filter(pk=cancelled.pk)
         ).get()
-        return Response(LeaveRequestSerializer(cancelled).data, status=status.HTTP_200_OK)
+        return Response(
+            LeaveRequestSerializer(cancelled, context={"request": request}).data,
+            status=status.HTTP_200_OK,
+        )
 
 
 class LeaveRequestDecideView(APIView):
@@ -316,6 +337,161 @@ class LeaveRequestDecideView(APIView):
             pk=decision_obj.pk
         )
         return Response(LeaveDecisionSerializer(decision_obj).data, status=status.HTTP_201_CREATED)
+
+
+class LeaveDocumentListCreateView(APIView):
+    permission_classes = [IsAuthenticated, PasswordChangeNotRequired]
+    parser_classes = [MultiPartParser, FormParser]
+
+    @extend_schema(
+        tags=["Leave"],
+        summary="List proof documents attached to a leave request (requester or Admin only)",
+        description=(
+            "Returns metadata (`id`, `original_name`, `content_type`, `size_bytes`, `created_at`) for "
+            "proof documents attached to a leave request. Only the requester and Admins may access "
+            "this endpoint; department managers and other users receive `404`."
+        ),
+        responses={
+            200: LeaveDocumentSerializer(many=True),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
+            403: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Password change required."
+            ),
+            404: OpenApiResponse(
+                response=ErrorEnvelopeSerializer,
+                description="Leave request not found or caller is not requester/Admin.",
+            ),
+        },
+    )
+    def get(self, request, id):
+        leave_request = get_object_or_404(LeaveRequest, pk=id)
+        docs = list_leave_documents(actor=request.user, leave_request=leave_request)
+        return Response(LeaveDocumentSerializer(docs, many=True).data, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        tags=["Leave"],
+        summary="Upload a proof document for a pending leave request (requester only, multipart field 'file')",
+        description=(
+            "Uploads a private proof document (`PDF`, `JPEG`, or `PNG`, verified by magic bytes, "
+            "max `LEAVE_DOCUMENT_MAX_BYTES` = 5 MB, up to `LEAVE_DOCUMENT_MAX_PER_REQUEST` = 5 per request). "
+            "Allowed only while the leave request is `pending` and within the category upload deadline "
+            "(`LEAVE_TRAVEL_PROOF_WINDOW_DAYS`, default `0` = end of creation day in `Asia/Kathmandu`)."
+        ),
+        request=LeaveDocumentUploadRequestSerializer,
+        responses={
+            201: LeaveDocumentSerializer,
+            400: OpenApiResponse(
+                response=ErrorEnvelopeSerializer,
+                description="Invalid file type, empty file, file too large, or max documents reached.",
+            ),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
+            403: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Only the requester may upload."
+            ),
+            404: OpenApiResponse(
+                response=ErrorEnvelopeSerializer,
+                description="Leave request not found or caller is not requester/Admin.",
+            ),
+            409: OpenApiResponse(
+                response=ErrorEnvelopeSerializer,
+                description="Leave request is not pending or proof upload deadline has passed.",
+            ),
+        },
+    )
+    def post(self, request, id):
+        leave_request = get_object_or_404(LeaveRequest, pk=id)
+        serializer = LeaveDocumentUploadRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        doc = upload_leave_document(
+            actor=request.user,
+            leave_request=leave_request,
+            uploaded_file=serializer.validated_data["file"],
+            ip_address=get_client_ip(request),
+        )
+        return Response(LeaveDocumentSerializer(doc).data, status=status.HTTP_201_CREATED)
+
+
+class LeaveDocumentDeleteView(APIView):
+    permission_classes = [IsAuthenticated, PasswordChangeNotRequired]
+
+    @extend_schema(
+        tags=["Leave"],
+        summary="Delete a proof document from a pending leave request (requester only, within deadline)",
+        responses={
+            204: OpenApiResponse(description="Leave proof document deleted."),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
+            403: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Only the requester may delete."
+            ),
+            404: OpenApiResponse(
+                response=ErrorEnvelopeSerializer,
+                description="Leave request or document not found, or caller is not requester/Admin.",
+            ),
+            409: OpenApiResponse(
+                response=ErrorEnvelopeSerializer,
+                description="Leave request is no longer pending or upload/delete deadline has passed.",
+            ),
+        },
+    )
+    def delete(self, request, id, document_id):
+        leave_request = get_object_or_404(LeaveRequest, pk=id)
+        delete_leave_document(
+            actor=request.user,
+            leave_request=leave_request,
+            document_id=document_id,
+            ip_address=get_client_ip(request),
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class LeaveDocumentDownloadView(APIView):
+    permission_classes = [IsAuthenticated, PasswordChangeNotRequired]
+
+    @extend_schema(
+        tags=["Leave"],
+        summary="Download a proof document (requester or Admin only, audited)",
+        description=(
+            "Streams the private proof document with `Content-Disposition: attachment`, the detected "
+            "`Content-Type`, and `X-Content-Type-Options: nosniff`. Writes a `leave_document.downloaded` "
+            "audit entry. Department managers and non-owners receive `404`."
+        ),
+        responses={
+            (200, "application/octet-stream"): OpenApiTypes.BINARY,
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
+            403: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Password change required."
+            ),
+            404: OpenApiResponse(
+                response=ErrorEnvelopeSerializer,
+                description="Leave request or document not found, or caller is not requester/Admin.",
+            ),
+        },
+    )
+    def get(self, request, id, document_id):
+        leave_request = get_object_or_404(LeaveRequest, pk=id)
+        doc = get_leave_document_for_download(
+            actor=request.user,
+            leave_request=leave_request,
+            document_id=document_id,
+            ip_address=get_client_ip(request),
+        )
+        file_handle = doc.file.open("rb")
+        response = FileResponse(
+            file_handle,
+            as_attachment=True,
+            filename=doc.original_name,
+            content_type=doc.content_type,
+        )
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
 
 
 class TeamLeaveRequestListView(generics.ListAPIView):

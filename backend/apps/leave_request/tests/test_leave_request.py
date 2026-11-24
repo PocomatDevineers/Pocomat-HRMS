@@ -1,26 +1,34 @@
+import hashlib
+import re
 from calendar import monthrange
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from io import StringIO
+from pathlib import Path
 
 import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import CommandError, call_command
 from django.test import override_settings
 from django.utils import timezone
 
 from accounts.models import UserRole
 from core.models import AuditLog
-from core.services import business_today
+from core.services import business_timezone, business_today
 from leave_request.models import (
     LeaveBalance,
     LeaveDecision,
     LeaveDecisionImmutableError,
+    LeaveDocument,
+    LeaveDocumentImmutableError,
+    LeaveReasonCategory,
     LeaveRequest,
     LeaveRequestAllocation,
     LeaveRequestStatus,
     LeaveType,
 )
 from leave_request.services import add_months, ensure_monthly_balances, format_month, month_start
+from notifications.models import Notification
 from tests.factories import (
     create_admin,
     create_department,
@@ -81,6 +89,7 @@ class TestLeaveDayCountingAndValidation:
                 "leave_type_id": str(lt.id),
                 "start_date": saturday.isoformat(),
                 "end_date": sunday.isoformat(),
+                "reason_category": "other",
                 "reason": "Weekend off test request",
             },
             format="json",
@@ -96,6 +105,7 @@ class TestLeaveDayCountingAndValidation:
                 "start_date": friday.isoformat(),
                 "end_date": monday.isoformat(),
                 "is_half_day": True,
+                "reason_category": "other",
                 "reason": "Invalid multi-day half-day request",
             },
             format="json",
@@ -110,6 +120,7 @@ class TestLeaveDayCountingAndValidation:
                 "leave_type_id": str(lt.id),
                 "start_date": friday.isoformat(),
                 "end_date": tuesday.isoformat(),
+                "reason_category": "other",
                 "reason": "Family event and travel",
             },
             format="json",
@@ -126,6 +137,7 @@ class TestLeaveDayCountingAndValidation:
                 "start_date": wednesday.isoformat(),
                 "end_date": wednesday.isoformat(),
                 "is_half_day": True,
+                "reason_category": "other",
                 "reason": "Half-day dental checkup",
             },
             format="json",
@@ -154,6 +166,7 @@ class TestLeaveDayCountingAndValidation:
                 "leave_type_id": str(lt.id),
                 "start_date": old_day.isoformat(),
                 "end_date": old_day.isoformat(),
+                "reason_category": "other",
                 "reason": "Backdated beyond max window",
             },
             format="json",
@@ -172,6 +185,7 @@ class TestLeaveDayCountingAndValidation:
                 "leave_type_id": str(lt.id),
                 "start_date": next_dec.isoformat(),
                 "end_date": jan_end.isoformat(),
+                "reason_category": "other",
                 "reason": "Cross year boundary request allowed",
             },
             format="json",
@@ -219,6 +233,7 @@ class TestLeaveDayCountingAndValidation:
                 "leave_type_id": str(lt.id),
                 "start_date": date(target_year, 6, 29).isoformat(),
                 "end_date": date(target_year, 7, 2).isoformat(),
+                "reason_category": "other",
                 "reason": "Crossing June into July when June is empty",
             },
             format="json",
@@ -235,6 +250,7 @@ class TestLeaveDayCountingAndValidation:
                 "leave_type_id": str(lt.id),
                 "start_date": july_day.isoformat(),
                 "end_date": july_day.isoformat(),
+                "reason_category": "other",
                 "reason": "July request in target month",
             },
             format="json",
@@ -261,6 +277,7 @@ class TestLeaveDayCountingAndValidation:
                     "leave_type_id": str(lt.id),
                     "start_date": friday.isoformat(),
                     "end_date": monday.isoformat(),
+                    "reason_category": "other",
                     "reason": "Weekend span working day count",
                 },
                 format="json",
@@ -277,6 +294,7 @@ class TestLeaveDayCountingAndValidation:
                     "leave_type_id": str(lt.id),
                     "start_date": too_far.isoformat(),
                     "end_date": too_far.isoformat(),
+                    "reason_category": "other",
                     "reason": "Too far backdated leave",
                 },
                 format="json",
@@ -294,6 +312,7 @@ class TestLeaveDayCountingAndValidation:
                     "leave_type_id": str(lt.id),
                     "start_date": recent.isoformat(),
                     "end_date": recent.isoformat(),
+                    "reason_category": "other",
                     "reason": "Recent backdated leave within window",
                 },
                 format="json",
@@ -344,6 +363,7 @@ class TestLeaveBalancesReservationOverlapAndCancel:
                 "leave_type_id": str(lt.id),
                 "start_date": mon1.isoformat(),
                 "end_date": mon1.isoformat(),
+                "reason_category": "other",
                 "reason": "Request without sufficient balance",
             },
             format="json",
@@ -361,6 +381,7 @@ class TestLeaveBalancesReservationOverlapAndCancel:
                 "leave_type_id": str(lt_untracked.id),
                 "start_date": thu1.isoformat(),
                 "end_date": thu1.isoformat(),
+                "reason_category": "other",
                 "reason": "Untracked unpaid leave day",
             },
             format="json",
@@ -380,6 +401,7 @@ class TestLeaveBalancesReservationOverlapAndCancel:
                 "leave_type_id": str(lt.id),
                 "start_date": mon1.isoformat(),
                 "end_date": mon1.isoformat(),
+                "reason_category": "other",
                 "reason": "Planned casual leave day 1",
             },
             format="json",
@@ -396,6 +418,7 @@ class TestLeaveBalancesReservationOverlapAndCancel:
                 "leave_type_id": str(lt.id),
                 "start_date": mon1.isoformat(),
                 "end_date": tue1.isoformat(),
+                "reason_category": "other",
                 "reason": "Overlapping leave request",
             },
             format="json",
@@ -410,6 +433,7 @@ class TestLeaveBalancesReservationOverlapAndCancel:
                 "leave_type_id": str(lt.id),
                 "start_date": tue1.isoformat(),
                 "end_date": wed1.isoformat(),
+                "reason_category": "other",
                 "reason": "Overdraw leave balance test",
             },
             format="json",
@@ -484,6 +508,7 @@ class TestLeaveBalancesReservationOverlapAndCancel:
                 "leave_type_id": str(lt.id),
                 "start_date": mon1.isoformat(),
                 "end_date": mon1.isoformat(),
+                "reason_category": "other",
                 "reason": "Re-requesting cancelled date",
             },
             format="json",
@@ -530,6 +555,7 @@ class TestLeaveBalancesReservationOverlapAndCancel:
                 "leave_type_id": str(lt.id),
                 "start_date": mon.isoformat(),
                 "end_date": mon.isoformat(),
+                "reason_category": "other",
                 "reason": "Initial request to be cancelled",
             },
             format="json",
@@ -547,6 +573,7 @@ class TestLeaveBalancesReservationOverlapAndCancel:
                 "leave_type_id": str(lt.id),
                 "start_date": mon.isoformat(),
                 "end_date": mon.isoformat(),
+                "reason_category": "other",
                 "reason": "Request to be rejected by admin",
             },
             format="json",
@@ -568,6 +595,7 @@ class TestLeaveBalancesReservationOverlapAndCancel:
                 "leave_type_id": str(lt.id),
                 "start_date": mon.isoformat(),
                 "end_date": mon.isoformat(),
+                "reason_category": "other",
                 "reason": "Request to be approved by admin",
             },
             format="json",
@@ -588,6 +616,7 @@ class TestLeaveBalancesReservationOverlapAndCancel:
                 "leave_type_id": str(lt.id),
                 "start_date": mon.isoformat(),
                 "end_date": tue.isoformat(),
+                "reason_category": "other",
                 "reason": "Overlapping with approved request",
             },
             format="json",
@@ -626,6 +655,7 @@ class TestLeaveBalancesReservationOverlapAndCancel:
                 "leave_type_id": str(lt.id),
                 "start_date": future_mon.isoformat(),
                 "end_date": future_mon.isoformat(),
+                "reason_category": "other",
                 "reason": "Pending request for cancel test",
             },
             format="json",
@@ -749,6 +779,7 @@ class TestApprovalScopeSelfApprovalAndAdminEndpoints:
                     "leave_type_id": str(lt.id),
                     "start_date": mon.isoformat(),
                     "end_date": mon.isoformat(),
+                    "reason_category": "other",
                     "reason": "Manager auto-approved personal day",
                 },
                 format="json",
@@ -766,6 +797,7 @@ class TestApprovalScopeSelfApprovalAndAdminEndpoints:
                 "leave_type_id": str(lt.id),
                 "start_date": mon.isoformat(),
                 "end_date": mon.isoformat(),
+                "reason_category": "other",
                 "reason": "Admin personal leave requiring peer approval",
             },
             format="json",
@@ -797,6 +829,7 @@ class TestApprovalScopeSelfApprovalAndAdminEndpoints:
                 "leave_type_id": str(lt.id),
                 "start_date": mon.isoformat(),
                 "end_date": mon.isoformat(),
+                "reason_category": "other",
                 "reason": "Employee annual leave for family trip",
             },
             format="json",
@@ -845,6 +878,7 @@ class TestApprovalScopeSelfApprovalAndAdminEndpoints:
                 "leave_type_id": str(lt.id),
                 "start_date": tue.isoformat(),
                 "end_date": tue.isoformat(),
+                "reason_category": "other",
                 "reason": "Intern university exam day",
             },
             format="json",
@@ -935,6 +969,7 @@ class TestApprovalScopeSelfApprovalAndAdminEndpoints:
                     "leave_type_id": str(lt.id),
                     "start_date": mon.isoformat(),
                     "end_date": mon.isoformat(),
+                    "reason_category": "other",
                     "reason": "Admin auto-approved leave day",
                 },
                 format="json",
@@ -952,6 +987,7 @@ class TestApprovalScopeSelfApprovalAndAdminEndpoints:
                 "leave_type_id": str(lt.id),
                 "start_date": mon.isoformat(),
                 "end_date": mon.isoformat(),
+                "reason_category": "other",
                 "reason": "Manager leave request requiring admin approval",
             },
             format="json",
@@ -990,6 +1026,7 @@ class TestApprovalScopeSelfApprovalAndAdminEndpoints:
                 "leave_type_id": str(lt.id),
                 "start_date": tue.isoformat(),
                 "end_date": tue.isoformat(),
+                "reason_category": "other",
                 "reason": "Employee leave request for Tuesday",
             },
             format="json",
@@ -1084,6 +1121,7 @@ class TestApprovalScopeSelfApprovalAndAdminEndpoints:
                     "leave_type_id": str(lt.id),
                     "start_date": mon.isoformat(),
                     "end_date": mon.isoformat(),
+                    "reason_category": "other",
                     "reason": bad_reason,
                 },
                 format="json",
@@ -1099,6 +1137,7 @@ class TestApprovalScopeSelfApprovalAndAdminEndpoints:
                 "leave_type_id": str(lt.id),
                 "start_date": mon.isoformat(),
                 "end_date": mon.isoformat(),
+                "reason_category": "other",
                 "reason": "Medical appointment at hospital",
             },
             format="json",
@@ -1138,6 +1177,7 @@ class TestApprovalScopeSelfApprovalAndAdminEndpoints:
                 "leave_type_id": str(lt.id),
                 "start_date": tue.isoformat(),
                 "end_date": tue.isoformat(),
+                "reason_category": "other",
                 "reason": "Family wedding out of town",
             },
             format="json",
@@ -1180,6 +1220,7 @@ class TestApprovalScopeSelfApprovalAndAdminEndpoints:
                 "leave_type_id": str(lt_auto.id),
                 "start_date": wed.isoformat(),
                 "end_date": wed.isoformat(),
+                "reason_category": "other",
                 "reason": "Auto-approved personal errand",
             },
             format="json",
@@ -1251,6 +1292,9 @@ class TestApprovalScopeSelfApprovalAndAdminEndpoints:
             "/api/v1/leave-requests/{id}",
             "/api/v1/leave-requests/{id}/cancel",
             "/api/v1/leave-requests/{id}/decide",
+            "/api/v1/leave-requests/{id}/documents",
+            "/api/v1/leave-requests/{id}/documents/{document_id}",
+            "/api/v1/leave-requests/{id}/documents/{document_id}/download",
             "/api/v1/leave-requests/team",
             "/api/v1/me/leave-balances",
             "/api/v1/leave-types",
@@ -1439,6 +1483,7 @@ class TestMonthlyAccrualCarryOverAndAllocations:
                 "leave_type_id": str(casual.id),
                 "start_date": mon_m2.isoformat(),
                 "end_date": tue_m2.isoformat(),
+                "reason_category": "other",
                 "reason": "Two-day casual leave using carried-in day",
             },
             format="json",
@@ -1546,6 +1591,7 @@ class TestMonthlyAccrualCarryOverAndAllocations:
                 "leave_type_id": str(casual.id),
                 "start_date": span_start.isoformat(),
                 "end_date": span_end.isoformat(),
+                "reason_category": "other",
                 "reason": "Cross-month trip short in second month",
             },
             format="json",
@@ -1590,6 +1636,7 @@ class TestMonthlyAccrualCarryOverAndAllocations:
                 "leave_type_id": str(casual.id),
                 "start_date": span_start.isoformat(),
                 "end_date": span_end.isoformat(),
+                "reason_category": "other",
                 "reason": "Cross-month trip with sufficient balance",
             },
             format="json",
@@ -1799,3 +1846,659 @@ class TestMonthlyAccrualCarryOverAndAllocations:
         assert custom_lt.monthly_allowance == Decimal("3.5")
         assert custom_lt.tracks_balance is False
         assert custom_lt.is_active is True
+
+
+@pytest.mark.django_db
+class TestLeaveProofDocumentsStorageRulesAndPrivacy:
+    def test_reason_category_required_and_proof_required_on_approval_only(self, auth_client):
+        """Verifies:
+        - `reason_category` is required on create (`sick`, `travel`, `other`).
+        - `sick` and `travel` require proof (`proof_required=True`); admin approval without a
+          document fails with `409 leave_document_required`, while admin rejection succeeds (`201`).
+        - `other` has `proof_required=False` and can be approved without any document (`201`).
+        """
+        admin = create_admin()
+        emp = create_user(role=UserRole.EMPLOYEE)
+        lt = create_leave_type(
+            name="Casual",
+            code="CASPROOF",
+            monthly_allowance=Decimal("5.0"),
+            tracks_balance=True,
+        )
+        today = business_today()
+        mon = _future_same_month_monday(today)
+        tue = mon + timedelta(days=1)
+        wed = mon + timedelta(days=2)
+
+        emp_client = auth_client(emp)
+        admin_client = auth_client(admin)
+
+        # 1. Missing or invalid reason_category -> 400 validation_error
+        missing_cat = emp_client.post(
+            "/api/v1/leave-requests",
+            {
+                "leave_type_id": str(lt.id),
+                "start_date": mon.isoformat(),
+                "end_date": mon.isoformat(),
+                "reason": "Missing reason category field",
+            },
+            format="json",
+        )
+        assert missing_cat.status_code == 400
+        assert missing_cat.json()["error"]["code"] == "validation_error"
+        assert "reason_category" in missing_cat.json()["error"]["details"]
+
+        bad_cat = emp_client.post(
+            "/api/v1/leave-requests",
+            {
+                "leave_type_id": str(lt.id),
+                "start_date": mon.isoformat(),
+                "end_date": mon.isoformat(),
+                "reason_category": "invalid_cat",
+                "reason": "Invalid reason category value",
+            },
+            format="json",
+        )
+        assert bad_cat.status_code == 400
+        assert bad_cat.json()["error"]["code"] == "validation_error"
+        assert "reason_category" in bad_cat.json()["error"]["details"]
+
+        # 2. Category `other` -> proof_required=False, has_proof=False, documents_count=0; approves without proof
+        other_resp = emp_client.post(
+            "/api/v1/leave-requests",
+            {
+                "leave_type_id": str(lt.id),
+                "start_date": mon.isoformat(),
+                "end_date": mon.isoformat(),
+                "reason_category": LeaveReasonCategory.OTHER,
+                "reason": "Personal bank paperwork errand",
+            },
+            format="json",
+        )
+        assert other_resp.status_code == 201
+        other_data = other_resp.json()
+        assert other_data["reason_category"] == "other"
+        assert other_data["proof_required"] is False
+        assert other_data["has_proof"] is False
+        assert other_data["documents_count"] == 0
+
+        dec_other = admin_client.post(
+            f"/api/v1/leave-requests/{other_data['id']}/decide",
+            {"decision": "approved", "comment": "No proof needed for other"},
+            format="json",
+        )
+        assert dec_other.status_code == 201
+
+        # 3. Category `sick` without document -> proof_required=True, approval blocked (409 leave_document_required), rejection allowed (201)
+        sick_resp = emp_client.post(
+            "/api/v1/leave-requests",
+            {
+                "leave_type_id": str(lt.id),
+                "start_date": tue.isoformat(),
+                "end_date": tue.isoformat(),
+                "reason_category": LeaveReasonCategory.SICK,
+                "reason": "High fever and medical rest",
+            },
+            format="json",
+        )
+        assert sick_resp.status_code == 201
+        sick_id = sick_resp.json()["id"]
+        assert sick_resp.json()["reason_category"] == "sick"
+        assert sick_resp.json()["proof_required"] is True
+        assert sick_resp.json()["has_proof"] is False
+        assert sick_resp.json()["documents_count"] == 0
+
+        approve_no_doc = admin_client.post(
+            f"/api/v1/leave-requests/{sick_id}/decide",
+            {"decision": "approved"},
+            format="json",
+        )
+        assert approve_no_doc.status_code == 409
+        assert approve_no_doc.json()["error"]["code"] == "leave_document_required"
+
+        reject_no_doc = admin_client.post(
+            f"/api/v1/leave-requests/{sick_id}/decide",
+            {"decision": "rejected", "comment": "Rejected without proof"},
+            format="json",
+        )
+        assert reject_no_doc.status_code == 201
+
+        # 4. Category `travel` without document -> proof_required=True, approval blocked (409 leave_document_required)
+        travel_resp = emp_client.post(
+            "/api/v1/leave-requests",
+            {
+                "leave_type_id": str(lt.id),
+                "start_date": wed.isoformat(),
+                "end_date": wed.isoformat(),
+                "reason_category": LeaveReasonCategory.TRAVEL,
+                "reason": "Traveling to Pokhara with family",
+            },
+            format="json",
+        )
+        assert travel_resp.status_code == 201
+        travel_id = travel_resp.json()["id"]
+        assert travel_resp.json()["proof_required"] is True
+        assert travel_resp.json()["has_proof"] is False
+
+        approve_travel_no_doc = admin_client.post(
+            f"/api/v1/leave-requests/{travel_id}/decide",
+            {"decision": "approved"},
+            format="json",
+        )
+        assert approve_travel_no_doc.status_code == 409
+        assert approve_travel_no_doc.json()["error"]["code"] == "leave_document_required"
+
+    def test_magic_bytes_size_count_limits_private_uuid_storage_and_immutability(
+        self, auth_client, settings
+    ):
+        """Verifies:
+        - PDF (`%PDF-`), JPEG (`\\xff\\xd8\\xff`), and PNG (`\\x89PNG\\r\\n\\x1a\\n`) uploads succeed
+          and use the magic-byte detected content type (ignoring spoofed client MIME or extension).
+        - Non-matching magic bytes (e.g. `.exe` renamed to `.pdf`) are rejected (`400 invalid_document_type`).
+        - Empty files (`400 empty_document`) and files exceeding `LEAVE_DOCUMENT_MAX_BYTES`
+          (`400 document_too_large`) are rejected.
+        - More than `LEAVE_DOCUMENT_MAX_PER_REQUEST` (default 5) files per request is rejected
+          (`400 too_many_documents`).
+        - Files are stored under a random UUID name in `LEAVE_DOCUMENTS_ROOT` with no user-controlled
+          path components, `LeaveDocument` is immutable on update, and no serializer ever exposes a URL.
+        """
+        emp = create_user(role=UserRole.EMPLOYEE)
+        lt = create_leave_type(
+            name="Casual",
+            code="CASMAGIC",
+            monthly_allowance=Decimal("5.0"),
+            tracks_balance=True,
+        )
+        today = business_today()
+        mon = _future_same_month_monday(today)
+        emp_client = auth_client(emp)
+
+        req_resp = emp_client.post(
+            "/api/v1/leave-requests",
+            {
+                "leave_type_id": str(lt.id),
+                "start_date": mon.isoformat(),
+                "end_date": mon.isoformat(),
+                "reason_category": LeaveReasonCategory.SICK,
+                "reason": "Hospital visit requiring medical bills",
+            },
+            format="json",
+        )
+        assert req_resp.status_code == 201
+        req_id = req_resp.json()["id"]
+        docs_url = f"/api/v1/leave-requests/{req_id}/documents"
+
+        # 1. Executable / text content spoofed as PDF -> rejected by magic-byte check
+        fake_pdf = SimpleUploadedFile(
+            "medical_bill.pdf",
+            b"MZ\x90\x00\x03\x00\x00\x00fake-executable-content",
+            content_type="application/pdf",
+        )
+        bad_type_resp = emp_client.post(docs_url, {"file": fake_pdf}, format="multipart")
+        assert bad_type_resp.status_code == 400
+        assert bad_type_resp.json()["error"]["code"] == "invalid_document_type"
+
+        # 2. Empty file -> 400 empty_document
+        empty_file = SimpleUploadedFile("empty.pdf", b"", content_type="application/pdf")
+        empty_resp = emp_client.post(docs_url, {"file": empty_file}, format="multipart")
+        assert empty_resp.status_code == 400
+        assert empty_resp.json()["error"]["code"] == "empty_document"
+
+        # 3. Oversized file (> LEAVE_DOCUMENT_MAX_BYTES) -> 400 document_too_large
+        with override_settings(LEAVE_DOCUMENT_MAX_BYTES=64):
+            big_pdf = SimpleUploadedFile(
+                "big.pdf",
+                b"%PDF-1.4\n" + (b"A" * 100),
+                content_type="application/pdf",
+            )
+            big_resp = emp_client.post(docs_url, {"file": big_pdf}, format="multipart")
+            assert big_resp.status_code == 400
+            assert big_resp.json()["error"]["code"] == "document_too_large"
+
+        # 4. Valid PDF, JPEG, and PNG (even with path-traversal filename and wrong client content_type)
+        pdf_bytes = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF"
+        jpeg_bytes = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9"
+        png_bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+
+        up_pdf = emp_client.post(
+            docs_url,
+            {
+                "file": SimpleUploadedFile(
+                    "../../etc/passwd/Clinic_Bill#1.pdf",
+                    pdf_bytes,
+                    content_type="application/octet-stream",
+                )
+            },
+            format="multipart",
+        )
+        assert up_pdf.status_code == 201
+        pdf_meta = up_pdf.json()
+        assert set(pdf_meta.keys()) == {
+            "id",
+            "original_name",
+            "content_type",
+            "size_bytes",
+            "created_at",
+        }
+        assert "file" not in pdf_meta and "url" not in pdf_meta
+        assert pdf_meta["content_type"] == "application/pdf"
+        assert pdf_meta["size_bytes"] == len(pdf_bytes)
+        assert ".." not in pdf_meta["original_name"] and "/" not in pdf_meta["original_name"]
+        assert "Clinic_Bill_1.pdf" == pdf_meta["original_name"]
+
+        doc_obj = LeaveDocument.objects.get(pk=pdf_meta["id"])
+        assert doc_obj.sha256 == hashlib.sha256(pdf_bytes).hexdigest()
+        # Stored filename is purely random UUID hex + .pdf with no user path components
+        assert re.fullmatch(r"[0-9a-f]{32}\.pdf", Path(doc_obj.file.name).name)
+        assert Path(doc_obj.file.path).parent == Path(settings.LEAVE_DOCUMENTS_ROOT)
+        with pytest.raises(NotImplementedError):
+            _ = doc_obj.file.url
+
+        # LeaveDocument is immutable on update
+        with pytest.raises(LeaveDocumentImmutableError):
+            doc_obj.original_name = "tampered.pdf"
+            doc_obj.save()
+
+        up_jpeg = emp_client.post(
+            docs_url,
+            {
+                "file": SimpleUploadedFile(
+                    "prescription.jpg",
+                    jpeg_bytes,
+                    content_type="text/plain",
+                )
+            },
+            format="multipart",
+        )
+        assert up_jpeg.status_code == 201
+        assert up_jpeg.json()["content_type"] == "image/jpeg"
+
+        up_png = emp_client.post(
+            docs_url,
+            {
+                "file": SimpleUploadedFile(
+                    "doctor_note.png",
+                    png_bytes,
+                    content_type="text/plain",
+                )
+            },
+            format="multipart",
+        )
+        assert up_png.status_code == 201
+        assert up_png.json()["content_type"] == "image/png"
+
+        # 5. Upload 4th and 5th documents -> succeed; 6th document -> 400 too_many_documents
+        for idx in (4, 5):
+            r_more = emp_client.post(
+                docs_url,
+                {
+                    "file": SimpleUploadedFile(
+                        f"extra_{idx}.pdf",
+                        pdf_bytes,
+                        content_type="application/pdf",
+                    )
+                },
+                format="multipart",
+            )
+            assert r_more.status_code == 201
+
+        sixth_resp = emp_client.post(
+            docs_url,
+            {
+                "file": SimpleUploadedFile(
+                    "sixth.pdf",
+                    pdf_bytes,
+                    content_type="application/pdf",
+                )
+            },
+            format="multipart",
+        )
+        assert sixth_resp.status_code == 400
+        assert sixth_resp.json()["error"]["code"] == "too_many_documents"
+        assert LeaveDocument.objects.filter(leave_request_id=req_id).count() == 5
+
+    def test_travel_same_day_deadline_vs_sick_no_deadline_and_non_pending_lock(self, auth_client):
+        """Verifies:
+        - Travel proof uploaded on the same day (`Asia/Kathmandu`) succeeds (`201`) and allows approval.
+        - Travel proof uploaded on the next day (`Asia/Kathmandu`) is rejected (`409 leave_document_deadline_passed`);
+          admin approval is blocked (`409 leave_document_required` explaining the request stays pending and
+          can only be rejected or cancelled); admin rejection succeeds (`201`).
+        - Sick proof uploaded days later while still `pending` succeeds (`201`) and allows approval (`201`).
+        - Upload or delete after a request is `approved`, `rejected`, or `cancelled` fails (`409 leave_request_not_pending`).
+        """
+        admin = create_admin()
+        emp = create_user(role=UserRole.EMPLOYEE)
+        lt = create_leave_type(
+            name="Casual",
+            code="CASDEADLINE",
+            monthly_allowance=Decimal("5.0"),
+            tracks_balance=True,
+        )
+        today = business_today()
+        mon = _future_same_month_monday(today)
+        tue = mon + timedelta(days=1)
+        wed = mon + timedelta(days=2)
+
+        emp_client = auth_client(emp)
+        admin_client = auth_client(admin)
+        pdf_bytes = b"%PDF-1.4\nvalid-proof-document"
+
+        # 1. Travel request created today -> same-day upload succeeds -> approval succeeds
+        travel_today = emp_client.post(
+            "/api/v1/leave-requests",
+            {
+                "leave_type_id": str(lt.id),
+                "start_date": mon.isoformat(),
+                "end_date": mon.isoformat(),
+                "reason_category": LeaveReasonCategory.TRAVEL,
+                "reason": "Same-day hotel booking upload test",
+            },
+            format="json",
+        )
+        assert travel_today.status_code == 201
+        travel_today_id = travel_today.json()["id"]
+
+        up_same_day = emp_client.post(
+            f"/api/v1/leave-requests/{travel_today_id}/documents",
+            {"file": SimpleUploadedFile("hotel_bill.pdf", pdf_bytes)},
+            format="multipart",
+        )
+        assert up_same_day.status_code == 201
+        same_day_doc_id = up_same_day.json()["id"]
+
+        dec_travel_ok = admin_client.post(
+            f"/api/v1/leave-requests/{travel_today_id}/decide",
+            {"decision": "approved"},
+            format="json",
+        )
+        assert dec_travel_ok.status_code == 201
+
+        # Cannot upload or delete once request is approved (non-pending -> 409 leave_request_not_pending)
+        up_after_approve = emp_client.post(
+            f"/api/v1/leave-requests/{travel_today_id}/documents",
+            {"file": SimpleUploadedFile("late_extra.pdf", pdf_bytes)},
+            format="multipart",
+        )
+        assert up_after_approve.status_code == 409
+        assert up_after_approve.json()["error"]["code"] == "leave_request_not_pending"
+
+        del_after_approve = emp_client.delete(
+            f"/api/v1/leave-requests/{travel_today_id}/documents/{same_day_doc_id}"
+        )
+        assert del_after_approve.status_code == 409
+        assert del_after_approve.json()["error"]["code"] == "leave_request_not_pending"
+
+        # 2. Travel request created yesterday in Asia/Kathmandu -> next-day upload rejected (409)
+        travel_late = emp_client.post(
+            "/api/v1/leave-requests",
+            {
+                "leave_type_id": str(lt.id),
+                "start_date": tue.isoformat(),
+                "end_date": tue.isoformat(),
+                "reason_category": LeaveReasonCategory.TRAVEL,
+                "reason": "Travel request where hotel bill was missed on creation day",
+            },
+            format="json",
+        )
+        assert travel_late.status_code == 201
+        travel_late_id = travel_late.json()["id"]
+
+        yesterday_ktm = datetime.combine(
+            today - timedelta(days=1),
+            time(14, 30),
+            tzinfo=business_timezone(),
+        )
+        LeaveRequest.objects.filter(pk=travel_late_id).update(created_at=yesterday_ktm)
+
+        up_next_day = emp_client.post(
+            f"/api/v1/leave-requests/{travel_late_id}/documents",
+            {"file": SimpleUploadedFile("late_hotel_bill.pdf", pdf_bytes)},
+            format="multipart",
+        )
+        assert up_next_day.status_code == 409
+        assert up_next_day.json()["error"]["code"] == "leave_document_deadline_passed"
+
+        # Admin cannot approve expired travel request without proof; message explains it can only be rejected or cancelled
+        approve_expired = admin_client.post(
+            f"/api/v1/leave-requests/{travel_late_id}/decide",
+            {"decision": "approved"},
+            format="json",
+        )
+        assert approve_expired.status_code == 409
+        assert approve_expired.json()["error"]["code"] == "leave_document_required"
+        assert "rejected or cancelled" in approve_expired.json()["error"]["message"]
+
+        # Admin CAN reject the expired travel request
+        reject_expired = admin_client.post(
+            f"/api/v1/leave-requests/{travel_late_id}/decide",
+            {"decision": "rejected", "comment": "Hotel bill deadline missed"},
+            format="json",
+        )
+        assert reject_expired.status_code == 201
+
+        # 3. Sick request created 3 days ago -> upload still allowed while pending -> approval succeeds
+        sick_later = emp_client.post(
+            "/api/v1/leave-requests",
+            {
+                "leave_type_id": str(lt.id),
+                "start_date": wed.isoformat(),
+                "end_date": wed.isoformat(),
+                "reason_category": LeaveReasonCategory.SICK,
+                "reason": "Recovering from flu, doctor note uploaded upon discharge",
+            },
+            format="json",
+        )
+        assert sick_later.status_code == 201
+        sick_later_id = sick_later.json()["id"]
+
+        three_days_ago_ktm = datetime.combine(
+            today - timedelta(days=3),
+            time(11, 0),
+            tzinfo=business_timezone(),
+        )
+        LeaveRequest.objects.filter(pk=sick_later_id).update(created_at=three_days_ago_ktm)
+
+        up_sick_later = emp_client.post(
+            f"/api/v1/leave-requests/{sick_later_id}/documents",
+            {"file": SimpleUploadedFile("doctor_reference.pdf", pdf_bytes)},
+            format="multipart",
+        )
+        assert up_sick_later.status_code == 201
+
+        approve_sick = admin_client.post(
+            f"/api/v1/leave-requests/{sick_later_id}/decide",
+            {"decision": "approved"},
+            format="json",
+        )
+        assert approve_sick.status_code == 201
+
+    def test_permissions_manager_404_privacy_download_headers_and_audit_notification_hygiene(
+        self, auth_client
+    ):
+        """Verifies:
+        - Requester can upload, list, download (streaming attachment with `Content-Disposition: attachment`
+          and `X-Content-Type-Options: nosniff`), and delete (while pending and within window).
+        - Admin can list and download, sees `documents_count`, but cannot upload or delete on another
+          user's request (`403 not_leave_requester`).
+        - Department manager can view the team leave request on `/api/v1/leave-requests/team` and
+          `/api/v1/leave-requests/{id}`, sees `proof_required` and `has_proof` booleans only (never
+          `documents_count`, file names, or URLs), and receives `404` on every document endpoint.
+        - Another employee, intern, or student receives `404` on every document endpoint.
+        - Notifications and `AuditLog` entries never contain file names, categories, or document contents.
+        """
+        admin = create_admin()
+        eng = create_department(name="Engineering", code="ENGDOC")
+        mgr = create_user(role=UserRole.EMPLOYEE, first_name="DeptMgr")
+        emp = create_user(role=UserRole.EMPLOYEE, first_name="RequesterEmp")
+        other_emp = create_user(role=UserRole.EMPLOYEE, first_name="PeerEmp")
+        intern = create_user(role=UserRole.INTERN, first_name="EngIntern")
+        student = create_user(role=UserRole.STUDENT, first_name="EngStudent")
+
+        create_membership(user=mgr, department=eng, is_manager=True)
+        create_membership(user=emp, department=eng, is_manager=False)
+        create_membership(user=other_emp, department=eng, is_manager=False)
+        create_membership(user=intern, department=eng, is_manager=False)
+        create_membership(user=student, department=eng, is_manager=False)
+
+        lt = create_leave_type(
+            name="Casual",
+            code="CASPRIV",
+            monthly_allowance=Decimal("5.0"),
+            tracks_balance=True,
+        )
+        today = business_today()
+        mon = _future_same_month_monday(today)
+
+        emp_client = auth_client(emp)
+        admin_client = auth_client(admin)
+        mgr_client = auth_client(mgr)
+
+        req_resp = emp_client.post(
+            "/api/v1/leave-requests",
+            {
+                "leave_type_id": str(lt.id),
+                "start_date": mon.isoformat(),
+                "end_date": mon.isoformat(),
+                "reason_category": LeaveReasonCategory.SICK,
+                "reason": "Confidential medical procedure at hospital",
+            },
+            format="json",
+        )
+        assert req_resp.status_code == 201
+        req_id = req_resp.json()["id"]
+        docs_url = f"/api/v1/leave-requests/{req_id}/documents"
+
+        secret_filename = "Sensitive_Oncology_Bill_2026.pdf"
+        secret_pdf_bytes = b"%PDF-1.4\nCONFIDENTIAL_MEDICAL_RECORD_PAYLOAD_98765"
+
+        # 1. Requester uploads two documents (one to delete, one to keep)
+        up1 = emp_client.post(
+            docs_url,
+            {"file": SimpleUploadedFile("Temp_To_Delete.pdf", secret_pdf_bytes)},
+            format="multipart",
+        )
+        assert up1.status_code == 201
+        doc1_id = up1.json()["id"]
+
+        up2 = emp_client.post(
+            docs_url,
+            {"file": SimpleUploadedFile(secret_filename, secret_pdf_bytes)},
+            format="multipart",
+        )
+        assert up2.status_code == 201
+        doc2_id = up2.json()["id"]
+
+        # 2. Admin cannot upload or delete on someone else's request -> 403 not_leave_requester
+        admin_up = admin_client.post(
+            docs_url,
+            {"file": SimpleUploadedFile("admin_doc.pdf", secret_pdf_bytes)},
+            format="multipart",
+        )
+        assert admin_up.status_code == 403
+        assert admin_up.json()["error"]["code"] == "not_leave_requester"
+
+        admin_del = admin_client.delete(f"{docs_url}/{doc1_id}")
+        assert admin_del.status_code == 403
+        assert admin_del.json()["error"]["code"] == "not_leave_requester"
+
+        # 3. Department manager, other employee, intern, and student get 404 on EVERY document endpoint
+        for forbidden_user in (mgr, other_emp, intern, student):
+            c = auth_client(forbidden_user)
+            assert c.get(docs_url).status_code == 404
+            assert (
+                c.post(
+                    docs_url,
+                    {"file": SimpleUploadedFile("unauth.pdf", secret_pdf_bytes)},
+                    format="multipart",
+                ).status_code
+                == 404
+            )
+            assert c.get(f"{docs_url}/{doc2_id}/download").status_code == 404
+            assert c.delete(f"{docs_url}/{doc1_id}").status_code == 404
+
+        # 4. Requester deletes doc1 while pending and within window -> 204
+        del_resp = emp_client.delete(f"{docs_url}/{doc1_id}")
+        assert del_resp.status_code == 204
+        assert not LeaveDocument.objects.filter(pk=doc1_id).exists()
+
+        # 5. Requester and Admin can list and download doc2
+        for allowed_client in (emp_client, admin_client):
+            list_resp = allowed_client.get(docs_url)
+            assert list_resp.status_code == 200
+            items = list_resp.json()
+            assert len(items) == 1
+            assert items[0]["id"] == doc2_id
+            assert items[0]["original_name"] == secret_filename
+            assert items[0]["content_type"] == "application/pdf"
+            assert items[0]["size_bytes"] == len(secret_pdf_bytes)
+            assert "file" not in items[0] and "url" not in items[0]
+
+            dl_resp = allowed_client.get(f"{docs_url}/{doc2_id}/download")
+            assert dl_resp.status_code == 200
+            assert dl_resp["Content-Type"] == "application/pdf"
+            assert dl_resp["X-Content-Type-Options"] == "nosniff"
+            assert "attachment" in dl_resp["Content-Disposition"]
+            assert secret_filename in dl_resp["Content-Disposition"]
+            body = b"".join(dl_resp.streaming_content)
+            assert body == secret_pdf_bytes
+
+        # 6. Requester and Admin see `proof_required`, `has_proof`, and `documents_count` on LeaveRequest;
+        #    Department manager sees `proof_required` and `has_proof` ONLY (no `documents_count`, no filenames/URLs)
+        for full_viewer_client in (emp_client, admin_client):
+            detail = full_viewer_client.get(f"/api/v1/leave-requests/{req_id}").json()
+            assert detail["reason_category"] == "sick"
+            assert detail["proof_required"] is True
+            assert detail["has_proof"] is True
+            assert detail["documents_count"] == 1
+
+        mgr_team = mgr_client.get("/api/v1/leave-requests/team")
+        assert mgr_team.status_code == 200
+        mgr_item = next(r for r in mgr_team.json()["results"] if r["id"] == req_id)
+        assert mgr_item["proof_required"] is True
+        assert mgr_item["has_proof"] is True
+        assert "documents_count" not in mgr_item
+        assert secret_filename not in str(mgr_item)
+
+        mgr_detail = mgr_client.get(f"/api/v1/leave-requests/{req_id}")
+        assert mgr_detail.status_code == 200
+        mgr_detail_data = mgr_detail.json()
+        assert mgr_detail_data["proof_required"] is True
+        assert mgr_detail_data["has_proof"] is True
+        assert "documents_count" not in mgr_detail_data
+        assert secret_filename not in str(mgr_detail_data)
+
+        # 7. Notifications and AuditLog entries contain NO file names, categories, or document contents
+        notifs = list(Notification.objects.filter(related_object_id=req_id))
+        assert len(notifs) >= 1
+        for n in notifs:
+            combined_notif = f"{n.title} {n.message}".lower()
+            assert secret_filename.lower() not in combined_notif
+            assert "temp_to_delete" not in combined_notif
+            assert "sick" not in combined_notif
+            assert "confidential_medical_record_payload" not in combined_notif
+
+        upload_audits = list(
+            AuditLog.objects.filter(
+                action="leave_document.uploaded", target_id__in=[doc1_id, doc2_id]
+            )
+        )
+        delete_audits = list(
+            AuditLog.objects.filter(action="leave_document.deleted", target_id=doc1_id)
+        )
+        download_audits = list(
+            AuditLog.objects.filter(action="leave_document.downloaded", target_id=doc2_id)
+        )
+        assert len(upload_audits) == 2
+        assert len(delete_audits) == 1
+        assert len(download_audits) == 2
+
+        for audit in [*upload_audits, *delete_audits, *download_audits]:
+            serialized_audit = f"{audit.before} {audit.after} {audit.reason}"
+            assert secret_filename not in serialized_audit
+            assert "Temp_To_Delete.pdf" not in serialized_audit
+            assert "CONFIDENTIAL_MEDICAL_RECORD_PAYLOAD_98765" not in serialized_audit
+            payload = audit.after if audit.after is not None else audit.before
+            assert payload["leave_request_id"] == req_id
+            assert payload["document_id"] in (doc1_id, doc2_id)
+            assert payload["size_bytes"] == len(secret_pdf_bytes)
+            assert audit.actor_id in (emp.id, admin.id)

@@ -4,6 +4,7 @@ from leave_request.models import (
     Holiday,
     LeaveBalance,
     LeaveDecision,
+    LeaveDocument,
     LeaveRequest,
     LeaveRequestAllocation,
     LeaveType,
@@ -52,14 +53,46 @@ class LeaveRequestAdmin(admin.ModelAdmin):
     list_display = (
         "requester",
         "leave_type",
+        "reason_category",
         "start_date",
         "end_date",
         "is_half_day",
         "days_count",
         "status",
     )
-    list_filter = ("status", "leave_type")
+    list_filter = ("status", "reason_category", "leave_type")
     search_fields = ("requester__email", "requester__employee_id", "reason")
+
+
+@admin.register(LeaveDocument)
+class LeaveDocumentAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "leave_request",
+        "uploaded_by",
+        "content_type",
+        "size_bytes",
+        "created_at",
+    )
+    list_filter = ("content_type",)
+    readonly_fields = (
+        "id",
+        "leave_request",
+        "uploaded_by",
+        "original_name",
+        "content_type",
+        "size_bytes",
+        "sha256",
+        "created_at",
+        "updated_at",
+    )
+    exclude = ("file",)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(LeaveRequestAllocation)

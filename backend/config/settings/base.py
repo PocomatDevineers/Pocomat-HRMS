@@ -288,6 +288,7 @@ SPECTACULAR_SETTINGS = {
         "ReportStatusEnum": "reports.models.ReportStatus.choices",
         "ReportReviewStatusEnum": "reports.models.ReportReviewStatus.choices",
         "LeaveRequestStatusEnum": "leave_request.models.LeaveRequestStatus.choices",
+        "LeaveReasonCategoryEnum": "leave_request.models.LeaveReasonCategory.choices",
         "LeaveDecisionEnum": "leave_request.models.LeaveDecisionChoice.choices",
         "NotificationTypeEnum": "notifications.models.NotificationType.choices",
         "AttendanceStatusEnum": "attendance.models.AttendanceStatus.choices",
@@ -339,6 +340,25 @@ LEAVE_ACCRUAL_ROLES = [
     for role in os.getenv("LEAVE_ACCRUAL_ROLES", "admin,employee,intern,student").split(",")
     if role.strip()
 ]
+_leave_docs_root_env = os.getenv("LEAVE_DOCUMENTS_ROOT", "").strip()
+LEAVE_DOCUMENTS_ROOT = (
+    Path(_leave_docs_root_env)
+    if _leave_docs_root_env
+    else BASE_DIR / "private_media" / "leave_documents"
+)
+LEAVE_DOCUMENTS_STORAGE = (
+    os.getenv("LEAVE_DOCUMENTS_STORAGE", "").strip()
+    or "django.core.files.storage.FileSystemStorage"
+)
+LEAVE_DOCUMENT_MAX_BYTES = int(os.getenv("LEAVE_DOCUMENT_MAX_BYTES", str(5 * 1024 * 1024)))
+LEAVE_DOCUMENT_MAX_PER_REQUEST = int(os.getenv("LEAVE_DOCUMENT_MAX_PER_REQUEST", "5"))
+LEAVE_PROOF_REQUIRED_CATEGORIES = [
+    category.strip().lower()
+    for category in os.getenv("LEAVE_PROOF_REQUIRED_CATEGORIES", "sick,travel").split(",")
+    if category.strip()
+]
+LEAVE_TRAVEL_PROOF_WINDOW_DAYS = int(os.getenv("LEAVE_TRAVEL_PROOF_WINDOW_DAYS", "0"))
+LEAVE_SICK_PROOF_WINDOW_DAYS = os.getenv("LEAVE_SICK_PROOF_WINDOW_DAYS", "").strip()
 
 
 # Notifications configuration
