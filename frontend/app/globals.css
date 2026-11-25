@@ -77,6 +77,17 @@
   --chart-3: #8EE3B4;
   --chart-4: #BBF1D2;
   --chart-5: #134F37;
+
+  --radius: 0.75rem;
+
+  --sidebar: #0D3626;
+  --sidebar-foreground: #CFE9DB;
+  --sidebar-primary: #BBF1D2;              /* active pill */
+  --sidebar-primary-foreground: #0D3626;   /* dark text on mint */
+  --sidebar-accent: #17402F;               /* hover / sub-item active */
+  --sidebar-accent-foreground: #E8F5EE;
+  --sidebar-border: #1F4A39;
+  --sidebar-ring: #34B27B;
 }
 
 .dark {
@@ -102,6 +113,15 @@
   --border: #1F4A39;
   --input: #1F4A39;
   --ring: #34B27B;
+
+  --sidebar: #08261A;
+  --sidebar-foreground: #CFE9DB;
+  --sidebar-primary: #BBF1D2;
+  --sidebar-primary-foreground: #0D3626;
+  --sidebar-accent: #12362A;
+  --sidebar-accent-foreground: #E8F5EE;
+  --sidebar-border: #1A4030;
+  --sidebar-ring: #34B27B;
 }
 @layer base {
   * {
