@@ -55,7 +55,7 @@ export default async function EmployeeDepartmentDetailPage(
 
       {/* Hero card */}
       <div className="bg-card border border-border rounded-2xl overflow-hidden mb-5 shadow-sm">
-        <div className={`bg-gradient-to-r ${style.gradient} px-4 sm:px-6 py-5`}>
+        <div className={`bg-linear-to-r ${style.gradient} px-4 sm:px-6 py-5`}>
           {/* Stack on mobile, row on sm+ */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             {/* Left: icon + name */}
