@@ -307,10 +307,41 @@ EMPLOYEE_ID_GENERATOR = os.getenv(
 )
 
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "noreply@pocomat.com")
+FRONTEND_BASE_URL = os.getenv("FRONTEND_BASE_URL", "").strip().rstrip("/")
 PASSWORD_RESET_URL_TEMPLATE = os.getenv(
     "PASSWORD_RESET_URL_TEMPLATE",
     "http://localhost:3000/reset-password?uid={uid}&token={token}",
 )
+
+# Email / Mailers configuration (Django 6.1 MAILERS built from standard EMAIL_* env vars)
+_EMAIL_BACKEND = (
+    os.getenv("EMAIL_BACKEND", "").strip() or "django.core.mail.backends.console.EmailBackend"
+)
+_EMAIL_HOST = os.getenv("EMAIL_HOST", "").strip()
+_EMAIL_PORT_RAW = os.getenv("EMAIL_PORT", "").strip()
+_EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "").strip()
+_EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+_EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "False").lower() in ("true", "1", "yes")
+_EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "False").lower() in ("true", "1", "yes")
+
+_DEFAULT_MAILER: dict[str, object] = {"BACKEND": _EMAIL_BACKEND}
+if _EMAIL_BACKEND.endswith(".smtp.EmailBackend"):
+    _DEFAULT_MAILER["OPTIONS"] = {
+        "host": _EMAIL_HOST or "localhost",
+        "port": (
+            int(_EMAIL_PORT_RAW)
+            if _EMAIL_PORT_RAW
+            else (465 if _EMAIL_USE_SSL else 587 if _EMAIL_USE_TLS else 25)
+        ),
+        "username": _EMAIL_HOST_USER or None,
+        "password": _EMAIL_HOST_PASSWORD or None,
+        "use_tls": _EMAIL_USE_TLS,
+        "use_ssl": _EMAIL_USE_SSL,
+    }
+
+MAILERS = {
+    "default": _DEFAULT_MAILER,
+}
 
 
 # Daily Reports configuration
@@ -321,6 +352,12 @@ REPORT_REVIEW_MANDATORY = os.getenv("REPORT_REVIEW_MANDATORY", "True").lower() i
     "1",
     "yes",
 )
+REPORT_REMINDER_ENABLED = os.getenv("REPORT_REMINDER_ENABLED", "True").lower() in (
+    "true",
+    "1",
+    "yes",
+)
+REPORT_REMINDER_TIME = os.getenv("REPORT_REMINDER_TIME", "20:00").strip() or "20:00"
 
 
 # Leave configuration

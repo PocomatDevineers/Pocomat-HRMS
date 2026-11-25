@@ -97,6 +97,20 @@ Leave proof documents (`LeaveDocument`) are stored via `LEAVE_DOCUMENTS_STORAGE`
 - **Production Volume & Backups:** In production, mount `LEAVE_DOCUMENTS_ROOT` on a persistent, backed-up volume outside any web-server static/media location (or set `LEAVE_DOCUMENTS_STORAGE` to a private S3-compatible storage backend).
 - **Validation & Security Scope:** Files are stored under random UUID filenames (`<uuid4>.<ext>`) after verifying magic bytes (`PDF`, `JPEG`, `PNG`), bounded by `LEAVE_DOCUMENT_MAX_BYTES` (default `5242880` = 5 MB) and `LEAVE_DOCUMENT_MAX_PER_REQUEST` (default `5`), and served only through the authenticated `GET /api/v1/leave-requests/{id}/documents/{document_id}/download` endpoint (`Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`) to the requester and Admins. Virus/malware scanning is out of scope for now.
 
+### Missing Daily Report Reminders & Email Configuration
+
+To send in-app (`report_reminder`) and email reminders to active expected staff (`ANALYTICS_REPORT_EXPECTED_ROLES`) who have not yet submitted their `DailyReport` for today (a `draft` does not count as submitted):
+
+```bash
+uv run python manage.py send_report_reminders --settings=config.settings.production
+```
+
+- **Schedule & Timezone Trap:** Run once daily at `REPORT_REMINDER_TIME` (default `20:00`) in `Asia/Kathmandu` (`UTC+05:45`). **Watch out for the cron timezone trap:** most Linux servers run cron in `UTC`, where `0 20 * * *` would fire at `01:45` the next morning in Nepal! Either set `CRON_TZ=Asia/Kathmandu` in the crontab (`0 20 * * *`) or convert `20:00 Asia/Kathmandu` to the server's timezone (`15 14 * * *` on a `UTC` server). Running the command more often (for example `*/15 14-17 * * *` in `UTC`) is safe and idempotent: rows with `email_sent_at` set are never re-sent, while rows that recorded a transient `email_error` are retried automatically.
+- **Flags:** `--date YYYY-MM-DD` targets a specific date (defaults to today in `Asia/Kathmandu`), `--dry-run` prints who would be reminded without writing or sending, and `--force` bypasses the `REPORT_REMINDER_TIME` clock check.
+- **Email & Reminder Environment Variables:**
+  - `REPORT_REMINDER_ENABLED` (default `True`), `REPORT_REMINDER_TIME` (default `20:00` `Asia/Kathmandu`), `FRONTEND_BASE_URL` (default empty; when set, included as a link in the reminder email; omitted when empty).
+  - `EMAIL_BACKEND` (defaults to `django.core.mail.backends.console.EmailBackend` in development so nothing is ever sent by accident; **production requires a real SMTP provider** with `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend`), `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, and `DEFAULT_FROM_EMAIL`.
+
 ## Break-Glass Admin Recovery
 
 If no admin can log in (e.g. lost credentials or accidental lockout), recover access directly from the server using Django management commands — no public or unauthenticated recovery API endpoint exists.
