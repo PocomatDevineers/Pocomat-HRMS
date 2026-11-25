@@ -1,56 +1,83 @@
 "use client";
 
+import { useMemo } from "react";
+import { useRouter } from "next/navigation";
+import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/shared/pageHeader";
+import { ErrorState } from "@/components/shared/ErrorState";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { LeaveBalanceGrid } from "@/components/leave/LeaveBalanceGrid";
 import { LeaveStatsCards } from "@/components/leave/LeaveStatsCards";
 import { UpcomingHolidays } from "@/components/leave/UpcomingHolidays";
 import { LeaveRequestTable } from "@/components/leave/LeaveRequestTable";
 import { Button } from "@/components/ui/button";
 import { useMyRequests } from "@/hooks/useMyRequests";
-import { Plus } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useMemo } from "react";
-import { parseISODate } from "@/lib/dates";
+import { parseISO } from "@/lib/dates";
+import type { LeaveListParams } from "@/types/leave";
 
 export default function EmployeeLeavePage() {
   const router = useRouter();
   const currentYear = new Date().getFullYear();
 
-  // Fetch recent requests for quick view
-  const { data: recentRequests, loading } = useMyRequests({
-    page: 1,
-    pageSize: 5,
-    year: currentYear,
-  });
+  // Memoised so the hooks receive the same objects between renders
+  const recentParams: LeaveListParams = useMemo(
+    () => ({ page: 1, pageSize: 5, year: currentYear }),
+    [currentYear]
+  );
+  const pendingParams: LeaveListParams = useMemo(
+    () => ({ page: 1, pageSize: 1, year: currentYear, status: "PENDING" }),
+    [currentYear]
+  );
+  const approvedParams: LeaveListParams = useMemo(
+    () => ({ page: 1, pageSize: 100, year: currentYear, status: "APPROVED" }),
+    [currentYear]
+  );
 
-  // Compute stats for employee variant
-  const stats = useMemo(() => {
-    if (!recentRequests) return {};
+  const { data: recent, loading, error, reload } = useMyRequests(recentParams);
+  const { data: pending } = useMyRequests(pendingParams);
+  const { data: approved } = useMyRequests(approvedParams);
 
-    const pending = recentRequests.results.filter((r) => r.status === "PENDING").length;
-    const approvedThisYear = recentRequests.results.filter((r) => r.status === "APPROVED").length;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
 
-    // Upcoming approved: approved requests with start date in the future
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const upcomingApproved = recentRequests.results.filter(
-      (r) => r.status === "APPROVED" && parseISODate(r.startDate) >= today
-    ).length;
+  const stats = {
+    pending: pending?.count,
+    approvedThisYear: approved?.count,
+    upcomingApproved: approved?.results.filter((r) => parseISO(r.startDate) >= today).length,
+  };
 
-    return {
-      pending,
-      approvedThisYear,
-      upcomingApproved,
-      // Note: totalRemainingDays would need to sum all balances - omitted here for simplicity
-    };
-  }, [recentRequests]);
+  const renderRecent = () => {
+    if (loading) {
+      return <div className="h-64 animate-pulse rounded-lg bg-muted" />;
+    }
+
+    if (error) {
+      return <ErrorState error={error} onRetry={reload} />;
+    }
+
+    if (!recent || recent.results.length === 0) {
+      return (
+        <EmptyState
+          message="No leave requests"
+          description="You haven't made any requests this year."
+        />
+      );
+    }
+
+    return (
+      <LeaveRequestTable
+        requests={recent.results}
+        onView={(request) => router.push(`/employee/leave/history/${request.id}`)}
+      />
+    );
+  };
 
   return (
     <div className="space-y-6 p-4 md:p-6 lg:p-8">
       <PageHeader
         title="My Leave"
         description="View your leave balances and manage requests"
-        action={
+        actions={
           <Button onClick={() => router.push("/employee/leave/apply")} className="gap-2">
             <Plus className="h-4 w-4" />
             Apply for Leave
@@ -58,31 +85,19 @@ export default function EmployeeLeavePage() {
         }
       />
 
-      {/* Stats cards */}
       <LeaveStatsCards variant="employee" stats={stats} />
 
-      {/* Leave balances */}
       <LeaveBalanceGrid />
 
-      {/* Two column grid: Recent requests + Upcoming holidays */}
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold text-foreground">Recent Requests</h2>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => router.push("/employee/leave/history")}
-            >
+            <Button variant="ghost" size="sm" onClick={() => router.push("/employee/leave/history")}>
               View All
             </Button>
           </div>
-          <LeaveRequestTable
-            rows={recentRequests?.results ?? []}
-            variant="employee"
-            basePath="/employee/leave/history"
-            loading={loading}
-          />
+          {renderRecent()}
         </div>
 
         <UpcomingHolidays limit={5} />

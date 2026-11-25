@@ -1,6 +1,6 @@
 "use client";
 
-import { use } from "react";
+import { Suspense, use } from "react";
 import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
 import { ArrowLeft } from "lucide-react";
@@ -19,6 +19,8 @@ import { formatDate } from "@/lib/dates";
 interface AdminRequestDetailPageProps {
   params: Promise<{ id: string }>;
 }
+
+const PAGE_CLASS = "space-y-6 p-4 md:p-6 lg:p-8";
 
 // Local helper so this page does not depend on formatDate's second parameter
 const formatDateTime = (iso: string) => format(parseISO(iso), "dd MMM yyyy, HH:mm");
@@ -41,7 +43,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-export default function AdminRequestDetailPage({ params }: AdminRequestDetailPageProps) {
+function AdminRequestDetailContent({ params }: AdminRequestDetailPageProps) {
   const router = useRouter();
   const { id } = use(params);
 
@@ -53,7 +55,7 @@ export default function AdminRequestDetailPage({ params }: AdminRequestDetailPag
 
   if (loading && !request) {
     return (
-      <div className="space-y-6" aria-busy="true">
+      <div className={PAGE_CLASS} aria-busy="true">
         <div className="h-16 animate-pulse rounded-xl bg-muted" />
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="lg:col-span-2">
@@ -67,7 +69,7 @@ export default function AdminRequestDetailPage({ params }: AdminRequestDetailPag
 
   if (hasError) {
     return (
-      <div className="space-y-6">
+      <div className={PAGE_CLASS}>
         <PageHeader title="Leave request" actions={<BackButton onClick={goBack} />} />
         <ErrorState error={error} onRetry={reload} />
       </div>
@@ -76,7 +78,7 @@ export default function AdminRequestDetailPage({ params }: AdminRequestDetailPag
 
   if (!request) {
     return (
-      <div className="space-y-6">
+      <div className={PAGE_CLASS}>
         <PageHeader title="Leave request" actions={<BackButton onClick={goBack} />} />
         <EmptyState message="Request not found" description="This leave request does not exist." />
       </div>
@@ -84,7 +86,7 @@ export default function AdminRequestDetailPage({ params }: AdminRequestDetailPag
   }
 
   return (
-    <div className="space-y-6">
+    <div className={PAGE_CLASS}>
       <PageHeader
         title="Leave request details"
         description={`Request ID: ${request.id.slice(0, 8)}`}
@@ -128,8 +130,10 @@ export default function AdminRequestDetailPage({ params }: AdminRequestDetailPag
 
               <div>
                 <div className="text-sm text-muted-foreground">Reason</div>
-                <div className="mt-1 whitespace-pre-wrap-break-word text-foreground">
-                  {request.reason || <span className="text-muted-foreground">No reason provided</span>}
+                <div className="mt-1 whitespace-pre-wrap wrap-break-word text-foreground">
+                  {request.reason || (
+                    <span className="text-muted-foreground">No reason provided</span>
+                  )}
                 </div>
               </div>
 
@@ -138,7 +142,7 @@ export default function AdminRequestDetailPage({ params }: AdminRequestDetailPag
                   <Separator />
                   <div>
                     <div className="text-sm text-muted-foreground">Latest remarks</div>
-                    <div className="mt-1 whitespace-pre-wrap-break-word text-foreground">
+                    <div className="mt-1 whitespace-pre-wrap wrap-break-word text-foreground">
                       {request.latestRemarks}
                     </div>
                   </div>
@@ -149,10 +153,12 @@ export default function AdminRequestDetailPage({ params }: AdminRequestDetailPag
 
               <div className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
                 <div>
-                  <span className="font-medium">Submitted:</span> {formatDateTime(request.createdAt)}
+                  <span className="font-medium">Submitted:</span>{" "}
+                  {formatDateTime(request.createdAt)}
                 </div>
                 <div>
-                  <span className="font-medium">Last updated:</span> {formatDateTime(request.updatedAt)}
+                  <span className="font-medium">Last updated:</span>{" "}
+                  {formatDateTime(request.updatedAt)}
                 </div>
               </div>
             </CardContent>
@@ -174,5 +180,13 @@ export default function AdminRequestDetailPage({ params }: AdminRequestDetailPag
         </div>
       </div>
     </div>
+  );
+}
+
+export default function AdminRequestDetailPage({ params }: AdminRequestDetailPageProps) {
+  return (
+    <Suspense fallback={<div className="p-4">Loading...</div>}>
+      <AdminRequestDetailContent params={params} />
+    </Suspense>
   );
 }
