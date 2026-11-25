@@ -1,5 +1,4 @@
 from datetime import timedelta
-from decimal import Decimal
 from io import StringIO
 
 import pytest
@@ -10,7 +9,6 @@ from django.utils import timezone
 
 from accounts.models import UserRole
 from core.services import business_today
-from leave_request.services import get_leave_year
 from notifications.models import Notification, NotificationType
 from notifications.services import notify_many
 from projects.models import ProjectMemberRole
@@ -20,7 +18,6 @@ from tests.factories import (
     create_admin,
     create_daily_report,
     create_department,
-    create_leave_balance,
     create_leave_type,
     create_membership,
     create_project,
@@ -125,9 +122,6 @@ class TestNotificationHooks:
         today = business_today()
         mon = _next_weekday(today, 0)
         tue = mon + timedelta(days=1)
-        year = get_leave_year(mon)
-        for u in (admin_one, mgr_a, emp, no_dept_emp):
-            create_leave_balance(user=u, leave_type=lt, year=year, allocated_days=Decimal("10.0"))
 
         # 1. Pending leave request -> notifies active Admins (admin_one, admin_two); NEVER leaks reason text
         secret_reason = "Private medical appointment at City Hospital"
@@ -137,6 +131,7 @@ class TestNotificationHooks:
                 "leave_type_id": str(lt.id),
                 "start_date": mon.isoformat(),
                 "end_date": mon.isoformat(),
+                "reason_category": "other",
                 "reason": secret_reason,
             },
             format="json",
@@ -206,6 +201,7 @@ class TestNotificationHooks:
                 "leave_type_id": str(lt.id),
                 "start_date": tue.isoformat(),
                 "end_date": tue.isoformat(),
+                "reason_category": "other",
                 "reason": "Personal errands and family visit",
             },
             format="json",
@@ -228,6 +224,7 @@ class TestNotificationHooks:
                     "leave_type_id": str(lt.id),
                     "start_date": tue.isoformat(),
                     "end_date": tue.isoformat(),
+                    "reason_category": "other",
                     "reason": "Manager scheduled personal leave",
                 },
                 format="json",
@@ -244,6 +241,7 @@ class TestNotificationHooks:
                 "leave_type_id": str(lt.id),
                 "start_date": tue.isoformat(),
                 "end_date": tue.isoformat(),
+                "reason_category": "other",
                 "reason": "Admin scheduled personal leave",
             },
             format="json",

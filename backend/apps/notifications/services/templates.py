@@ -48,6 +48,16 @@ def render_report_reviewed(*, reviewer, report_date: date, status: str) -> tuple
     return title, message
 
 
+def render_report_reminder(*, report_date: date) -> tuple[str, str]:
+    date_str = report_date.isoformat()
+    title = "Daily report reminder"
+    message = (
+        f"Reminder: please submit your daily report for {date_str} before midnight today. "
+        "It can still be edited until the end of tomorrow."
+    )
+    return title, message
+
+
 def render_leave_requested(
     *, requester, leave_type_name: str, start_date: date, end_date: date
 ) -> tuple[str, str]:

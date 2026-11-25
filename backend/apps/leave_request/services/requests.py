@@ -16,12 +16,15 @@ from leave_request.models import (
     LeaveBalance,
     LeaveDecision,
     LeaveDecisionChoice,
+    LeaveReasonCategory,
     LeaveRequest,
+    LeaveRequestAllocation,
     LeaveRequestStatus,
     LeaveType,
 )
-from leave_request.services.balances import get_pending_days
-from leave_request.services.dates import calculate_working_days, get_leave_year
+from leave_request.services.balances import ensure_monthly_balances, get_balance_pending_days
+from leave_request.services.dates import format_month, split_working_days_by_month
+from leave_request.services.documents import is_proof_required, is_proof_upload_window_open
 from leave_request.services.scope import (
     can_decide_leave_request,
     get_leave_approvers,
@@ -45,14 +48,27 @@ def submit_leave_request(
     start_date: date,
     end_date: date,
     is_half_day: bool = False,
+    reason_category: str = "",
     reason: str = "",
     ip_address: str | None = None,
 ) -> LeaveRequest:
-    """Create and submit a leave request with atomic balance reservation and overlap checks."""
+    """Create and submit a leave request with per-month balance checks, locking, and allocations."""
     if not leave_type.is_active:
         raise ValidationAppError(
             "This leave type is inactive and cannot be requested.",
             code="leave_type_inactive",
+        )
+
+    cleaned_category = (reason_category or "").strip().lower()
+    if cleaned_category not in LeaveReasonCategory.values:
+        raise ValidationAppError(
+            "Invalid or missing leave reason category.",
+            code="validation_error",
+            details={
+                "reason_category": [
+                    f"Reason category is required and must be one of: {', '.join(LeaveReasonCategory.values)}."
+                ]
+            },
         )
 
     cleaned_reason = (reason or "").strip()
@@ -82,14 +98,6 @@ def submit_leave_request(
             details={"is_half_day": ["Half-day leave requires start_date == end_date."]},
         )
 
-    start_year = get_leave_year(start_date)
-    end_year = get_leave_year(end_date)
-    if start_year != end_year:
-        raise ValidationAppError(
-            "Leave request cannot cross a leave-year boundary; submit separate requests per leave year.",
-            code="leave_request_crosses_year",
-        )
-
     today = business_today()
     max_backdate = int(getattr(settings, "LEAVE_MAX_BACKDATE_DAYS", 7))
     if (today - start_date).days > max_backdate:
@@ -99,7 +107,12 @@ def submit_leave_request(
             details={"start_date": [f"Cannot backdate more than {max_backdate} days."]},
         )
 
-    days_count = calculate_working_days(start_date, end_date, is_half_day=is_half_day)
+    days_count, days_by_month = split_working_days_by_month(
+        start_date,
+        end_date,
+        is_half_day=is_half_day,
+    )
+    touched_months = sorted(days_by_month.keys())
 
     # Lock existing pending/approved requests for this requester to prevent concurrent overlap races
     has_overlap = (
@@ -121,36 +134,63 @@ def submit_leave_request(
     self_approval_enabled = bool(
         getattr(settings, "LEAVE_SELF_APPROVAL_FOR_ADMINS_AND_MANAGERS", False)
     )
-    auto_approve = (not leave_type.requires_approval) or (
-        self_approval_enabled and is_admin_or_manager(actor)
+    proof_needed = is_proof_required(cleaned_category)
+    auto_approve = (not proof_needed) and (
+        (not leave_type.requires_approval) or (self_approval_enabled and is_admin_or_manager(actor))
     )
 
-    balance = None
+    balance_by_month: dict[date, LeaveBalance] = {}
     if leave_type.tracks_balance:
-        balance = (
-            LeaveBalance.objects.select_for_update()
-            .filter(user=actor, leave_type=leave_type, year=start_year)
-            .first()
-        )
-        if balance is None:
-            raise ValidationAppError(
-                "No leave balance allocated for this leave type and year.",
-                code="insufficient_leave_balance",
+        # Ensure monthly balances exist chronologically, accounting for earlier slices of this request
+        in_flight_reserved: dict[date, Decimal] = {}
+        for m in touched_months:
+            ensure_monthly_balances(
+                user=actor,
+                leave_type=leave_type,
+                up_to_month=m,
+                reserved_by_month=in_flight_reserved,
             )
-        pending_days = get_pending_days(actor, leave_type, start_year)
-        available_days = balance.allocated_days - balance.used_days - pending_days
-        if days_count > available_days:
+            in_flight_reserved[m] = days_by_month[m]
+
+        # Lock affected balance rows in ascending period_start order (deadlock-free)
+        locked_balances = list(
+            LeaveBalance.objects.select_for_update()
+            .filter(
+                user=actor,
+                leave_type=leave_type,
+                period_start__in=touched_months,
+            )
+            .order_by("period_start")
+        )
+        balance_by_month = {b.period_start: b for b in locked_balances}
+
+        month_details: list[dict[str, str]] = []
+        any_short = False
+        for m in touched_months:
+            req_days = days_by_month[m]
+            bal = balance_by_month.get(m)
+            if bal is None:
+                rem_days = Decimal("0.0")
+                any_short = True
+            else:
+                pend_days = get_balance_pending_days(bal)
+                rem_days = bal.allocated_days - bal.used_days - pend_days
+                if req_days > rem_days:
+                    any_short = True
+            month_details.append(
+                {
+                    "month": format_month(m),
+                    "requested": str(req_days),
+                    "remaining": str(max(Decimal("0.0"), rem_days)),
+                }
+            )
+
+        if any_short:
             raise ValidationAppError(
                 "Insufficient leave balance.",
                 code="insufficient_leave_balance",
-                details={
-                    "available_days": str(available_days),
-                    "requested_days": str(days_count),
-                },
+                details={"months": month_details},
             )
-        if auto_approve:
-            balance.used_days += days_count
-            balance.save(update_fields=["used_days", "updated_at"])
 
     initial_status = LeaveRequestStatus.APPROVED if auto_approve else LeaveRequestStatus.PENDING
     leave_request = LeaveRequest.objects.create(
@@ -159,11 +199,27 @@ def submit_leave_request(
         start_date=start_date,
         end_date=end_date,
         is_half_day=is_half_day,
+        reason_category=cleaned_category,
         reason=cleaned_reason,
         status=initial_status,
         days_count=days_count,
-        leave_year=start_year,
     )
+
+    if leave_type.tracks_balance:
+        allocations = [
+            LeaveRequestAllocation(
+                leave_request=leave_request,
+                leave_balance=balance_by_month[m],
+                days=days_by_month[m],
+            )
+            for m in touched_months
+        ]
+        LeaveRequestAllocation.objects.bulk_create(allocations)
+        if auto_approve:
+            for m in touched_months:
+                bal = balance_by_month[m]
+                bal.used_days += days_by_month[m]
+                bal.save(update_fields=["used_days", "updated_at"])
 
     record_audit(
         actor=actor,
@@ -177,8 +233,12 @@ def submit_leave_request(
             "end_date": end_date.isoformat(),
             "is_half_day": is_half_day,
             "days_count": str(days_count),
-            "leave_year": start_year,
             "status": leave_request.status,
+            "allocations": [
+                {"month": format_month(m), "days": str(days_by_month[m])} for m in touched_months
+            ]
+            if leave_type.tracks_balance
+            else [],
         },
         reason=leave_request.reason,
         ip_address=ip_address,
@@ -241,7 +301,7 @@ def decide_leave_request(
     comment: str = "",
     ip_address: str | None = None,
 ) -> LeaveDecision:
-    """Approve or reject a pending leave request atomically, updating balance on approval."""
+    """Approve or reject a pending leave request atomically using its frozen LeaveRequestAllocation rows."""
     locked_req = (
         LeaveRequest.objects.select_for_update()
         .select_related("requester", "leave_type")
@@ -271,26 +331,50 @@ def decide_leave_request(
 
     before_status = locked_req.status
     if decision == LeaveDecisionChoice.APPROVED:
-        if locked_req.leave_type.tracks_balance:
-            balance = (
-                LeaveBalance.objects.select_for_update()
-                .filter(
-                    user=locked_req.requester,
-                    leave_type=locked_req.leave_type,
-                    year=locked_req.leave_year,
+        if is_proof_required(locked_req.reason_category) and not locked_req.documents.exists():
+            window_open, deadline_date = is_proof_upload_window_open(locked_req)
+            if not window_open and deadline_date is not None:
+                raise ConflictAppError(
+                    f"Proof document is required before approving this leave request, and the "
+                    f"upload deadline ({deadline_date.isoformat()} in Asia/Kathmandu) has passed "
+                    "without a document. This request stays pending and can only be rejected or cancelled.",
+                    code="leave_document_required",
                 )
-                .first()
+            raise ConflictAppError(
+                "A proof document is required before approving this leave request. "
+                "If the travel proof deadline has passed without a document, the request "
+                "stays pending and can only be rejected or cancelled.",
+                code="leave_document_required",
             )
-            if (
-                balance is None
-                or (balance.used_days + locked_req.days_count) > balance.allocated_days
-            ):
+        if locked_req.leave_type.tracks_balance:
+            allocations = list(
+                LeaveRequestAllocation.objects.filter(leave_request=locked_req)
+                .select_related("leave_balance")
+                .order_by("leave_balance__period_start")
+            )
+            if not allocations:
                 raise ConflictAppError(
                     "Insufficient leave balance to approve this request.",
                     code="insufficient_leave_balance",
                 )
-            balance.used_days += locked_req.days_count
-            balance.save(update_fields=["used_days", "updated_at"])
+            balance_ids = [a.leave_balance_id for a in allocations]
+            locked_balances = {
+                b.id: b
+                for b in LeaveBalance.objects.select_for_update()
+                .filter(id__in=balance_ids)
+                .order_by("period_start")
+            }
+            for alloc in allocations:
+                bal = locked_balances.get(alloc.leave_balance_id)
+                if bal is None or (bal.used_days + alloc.days) > bal.allocated_days:
+                    raise ConflictAppError(
+                        "Insufficient leave balance to approve this request.",
+                        code="insufficient_leave_balance",
+                    )
+            for alloc in allocations:
+                bal = locked_balances[alloc.leave_balance_id]
+                bal.used_days += alloc.days
+                bal.save(update_fields=["used_days", "updated_at"])
         locked_req.status = LeaveRequestStatus.APPROVED
     else:
         locked_req.status = LeaveRequestStatus.REJECTED
@@ -357,7 +441,10 @@ def cancel_leave_request(
     ip_address: str | None = None,
 ) -> LeaveRequest:
     """Cancel a pending leave request (requester only) or revert an approved leave request
-    (requester or Admin) within LEAVE_REVERT_WINDOW_HOURS and before start_date."""
+    (requester or Admin) within LEAVE_REVERT_WINDOW_HOURS and before start_date.
+
+    Restores `used_days` from each frozen `LeaveRequestAllocation` without recomputing from dates.
+    """
     locked_req = (
         LeaveRequest.objects.select_for_update()
         .select_related("requester", "leave_type")
@@ -418,18 +505,24 @@ def cancel_leave_request(
         )
 
     if before_status == LeaveRequestStatus.APPROVED and locked_req.leave_type.tracks_balance:
-        balance = (
-            LeaveBalance.objects.select_for_update()
-            .filter(
-                user=locked_req.requester,
-                leave_type=locked_req.leave_type,
-                year=locked_req.leave_year,
-            )
-            .first()
+        allocations = list(
+            LeaveRequestAllocation.objects.filter(leave_request=locked_req)
+            .select_related("leave_balance")
+            .order_by("leave_balance__period_start")
         )
-        if balance is not None:
-            balance.used_days = max(Decimal("0.0"), balance.used_days - locked_req.days_count)
-            balance.save(update_fields=["used_days", "updated_at"])
+        if allocations:
+            balance_ids = [a.leave_balance_id for a in allocations]
+            locked_balances = {
+                b.id: b
+                for b in LeaveBalance.objects.select_for_update()
+                .filter(id__in=balance_ids)
+                .order_by("period_start")
+            }
+            for alloc in allocations:
+                bal = locked_balances.get(alloc.leave_balance_id)
+                if bal is not None:
+                    bal.used_days = max(Decimal("0.0"), bal.used_days - alloc.days)
+                    bal.save(update_fields=["used_days", "updated_at"])
 
     locked_req.status = LeaveRequestStatus.CANCELLED
     locked_req.save(update_fields=["status", "updated_at"])

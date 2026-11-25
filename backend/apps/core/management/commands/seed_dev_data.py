@@ -1,13 +1,12 @@
 import os
 from datetime import date
-from decimal import Decimal
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from accounts.models import User, UserRole
-from leave_request.models import Holiday, LeaveBalance, LeaveType
-from leave_request.services import get_leave_year
+from leave_request.models import Holiday
+from leave_request.services import bulk_allocate_balances, month_start, setup_company_leave_types
 from organization.models import Department, DepartmentMembership, EmployeeProfile
 
 DEV_DEFAULT_PASSWORD = "DevPassword!123"
@@ -186,47 +185,21 @@ class Command(BaseCommand):
                 },
             )
 
-        # Small dev-only set of leave types, sample holiday, and current-year balances
-        leave_types_spec = [
-            ("Annual Leave", "AL", True, True, True),
-            ("Sick Leave", "SL", True, True, True),
-            ("Unpaid Leave", "UL", False, False, True),
-        ]
-        leave_types: dict[str, LeaveType] = {}
-        for name, code, is_paid, tracks_balance, requires_approval in leave_types_spec:
-            lt, _ = LeaveType.objects.get_or_create(
-                code=code,
-                defaults={
-                    "name": name,
-                    "is_paid": is_paid,
-                    "tracks_balance": tracks_balance,
-                    "requires_approval": requires_approval,
-                    "is_active": True,
-                },
-            )
-            leave_types[code] = lt
+        # Company leave types (Casual [CAS], Personal [PER], Period [PRD]) via shared setup service
+        setup_company_leave_types()
 
-        current_leave_year = get_leave_year()
+        current_month = month_start()
         Holiday.objects.get_or_create(
-            date=date(current_leave_year, 1, 1),
+            date=date(current_month.year, 1, 1),
             defaults={"name": "New Year's Day"},
         )
 
-        # Allocate dev balances (different allowances by role, stored as data not code)
-        role_allocations = {
-            UserRole.ADMIN: {"AL": Decimal("18.0"), "SL": Decimal("12.0")},
-            UserRole.EMPLOYEE: {"AL": Decimal("18.0"), "SL": Decimal("12.0")},
-            UserRole.INTERN: {"AL": Decimal("6.0"), "SL": Decimal("6.0")},
-            UserRole.STUDENT: {"AL": Decimal("4.0"), "SL": Decimal("4.0")},
-        }
-        for user in users.values():
-            for code, days in role_allocations.get(user.role, {}).items():
-                LeaveBalance.objects.get_or_create(
-                    user=user,
-                    leave_type=leave_types[code],
-                    year=current_leave_year,
-                    defaults={"allocated_days": days, "used_days": Decimal("0.0")},
-                )
+        # Accrue monthly balances up to the current business month
+        bulk_allocate_balances(
+            actor=None,
+            month=current_month,
+            record_audit_log=False,
+        )
 
         self.stdout.write(self.style.SUCCESS("Development seed data is ready."))
         self.stdout.write(f"Default password for seeded accounts: {DEV_DEFAULT_PASSWORD}")

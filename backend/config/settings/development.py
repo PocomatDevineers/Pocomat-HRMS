@@ -12,8 +12,5 @@ ALLOWED_HOSTS = ["*"]
 
 COMPANY_EMAIL_DOMAIN = os.getenv("COMPANY_EMAIL_DOMAIN", "pocomat.com").strip()
 
-MAILERS = {
-    "default": {
-        "BACKEND": "django.core.mail.backends.console.EmailBackend",
-    }
-}
+# Inherit MAILERS from base.py, which defaults EMAIL_BACKEND to console.EmailBackend
+# so nothing is ever emailed by accident during local development.

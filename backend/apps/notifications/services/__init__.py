@@ -13,6 +13,7 @@ from notifications.services.templates import (
     render_leave_requested,
     render_project_member_added,
     render_project_member_removed,
+    render_report_reminder,
     render_report_reviewed,
     render_report_submitted,
 )
@@ -30,6 +31,7 @@ __all__ = [
     "render_leave_requested",
     "render_project_member_added",
     "render_project_member_removed",
+    "render_report_reminder",
     "render_report_reviewed",
     "render_report_submitted",
 ]

@@ -40,6 +40,89 @@ def _in_interval(day: date, start: date, end: date | None) -> bool:
     return end is None or day <= end
 
 
+def get_report_expected_roles() -> list[str]:
+    """Return configured roles expected to submit daily reports."""
+    return list(
+        getattr(settings, "ANALYTICS_REPORT_EXPECTED_ROLES", ["employee", "intern", "student"])
+    )
+
+
+def get_full_day_leave_dates_by_user(
+    *,
+    user_ids: list[UUID],
+    date_from: date,
+    date_to: date,
+    working_set: set[date],
+) -> dict[UUID, set[date]]:
+    """Return mapping `user_id -> set[working_date]` covered by approved full-day leave in 1 query.
+
+    Half-day approved leave (`is_half_day=True`) does NOT exempt a user from submitting a daily report.
+    """
+    user_leave_dates: dict[UUID, set[date]] = defaultdict(set)
+    if not user_ids or not working_set:
+        return user_leave_dates
+
+    full_day_leaves = LeaveRequest.objects.filter(
+        requester_id__in=user_ids,
+        status=LeaveRequestStatus.APPROVED,
+        is_half_day=False,
+        start_date__lte=date_to,
+        end_date__gte=date_from,
+    ).values_list("requester_id", "start_date", "end_date")
+
+    one_day = timedelta(days=1)
+    for req_id, l_start, l_end in full_day_leaves:
+        cur = max(l_start, date_from)
+        stop = min(l_end, date_to)
+        while cur <= stop:
+            if cur in working_set:
+                user_leave_dates[req_id].add(cur)
+            cur += one_day
+    return user_leave_dates
+
+
+def get_expected_report_users_for_date(
+    report_date: date,
+    *,
+    active_only: bool = True,
+) -> tuple[bool, list[User]]:
+    """Return `(is_working_day, expected_users)` for a single `report_date` in O(1) queries.
+
+    Shares the exact expected-report rules with analytics:
+    - Working day via `get_working_dates` (excludes `LEAVE_WEEKLY_OFF_DAYS` and `Holiday`).
+    - Role in `settings.ANALYTICS_REPORT_EXPECTED_ROLES`.
+    - Active user when `active_only=True`.
+    - Within `get_employment_window(user)` (`join_date <= report_date <= end_date`).
+    - Not on approved full-day leave (`is_half_day=False`); half-day leave users remain expected.
+    """
+    working_dates = get_working_dates(report_date, report_date)
+    if not working_dates:
+        return False, []
+
+    expected_roles = get_report_expected_roles()
+    users_qs = User.objects.filter(role__in=expected_roles).select_related("profile")
+    if active_only:
+        users_qs = users_qs.filter(is_active=True)
+    candidate_users = list(users_qs.order_by("employee_id"))
+    if not candidate_users:
+        return True, []
+
+    employed_users = [
+        user for user in candidate_users if _in_interval(report_date, *get_employment_window(user))
+    ]
+    if not employed_users:
+        return True, []
+
+    leave_dates_by_user = get_full_day_leave_dates_by_user(
+        user_ids=[u.id for u in employed_users],
+        date_from=report_date,
+        date_to=report_date,
+        working_set={report_date},
+    )
+    expected_users = [u for u in employed_users if report_date not in leave_dates_by_user[u.id]]
+    return True, expected_users
+
+
 def compute_expected_and_submitted(
     *,
     scope: AnalyticsScope,
@@ -82,9 +165,7 @@ def compute_expected_and_submitted(
             total_submitted=0,
         )
 
-    expected_roles = list(
-        getattr(settings, "ANALYTICS_REPORT_EXPECTED_ROLES", ["employee", "intern", "student"])
-    )
+    expected_roles = get_report_expected_roles()
 
     # 1. Fetch candidate users in scope (1 query)
     membership_overlap_q = Q(
@@ -140,24 +221,13 @@ def compute_expected_and_submitted(
         user_memberships[m.user_id].append(m)
 
     # 3. Fetch full-day approved leave ranges in [date_from, effective_end] (1 query)
-    full_day_leaves = LeaveRequest.objects.filter(
-        requester_id__in=user_ids,
-        status=LeaveRequestStatus.APPROVED,
-        is_half_day=False,
-        start_date__lte=effective_end,
-        end_date__gte=date_from,
-    ).values_list("requester_id", "start_date", "end_date")
-
     working_set = set(working_dates)
-    user_leave_dates: dict[UUID, set[date]] = defaultdict(set)
-    one_day = timedelta(days=1)
-    for req_id, l_start, l_end in full_day_leaves:
-        cur = max(l_start, date_from)
-        stop = min(l_end, effective_end)
-        while cur <= stop:
-            if cur in working_set:
-                user_leave_dates[req_id].add(cur)
-            cur += one_day
+    user_leave_dates = get_full_day_leave_dates_by_user(
+        user_ids=user_ids,
+        date_from=date_from,
+        date_to=effective_end,
+        working_set=working_set,
+    )
 
     # 4. Fetch submitted report dates in [date_from, effective_end] (1 query)
     submitted_rows = DailyReport.objects.filter(

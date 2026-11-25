@@ -22,12 +22,11 @@ from attendance.models import (
 from attendance.services import ingest_punches, recompute_attendance
 from core.models import AuditLog
 from core.services import business_timezone, business_today
-from leave_request.models import LeaveRequest, LeaveRequestStatus
+from leave_request.models import LeaveRequest, LeaveRequestAllocation, LeaveRequestStatus
 from leave_request.services import (
     cancel_leave_request,
     decide_leave_request,
     delete_holiday,
-    get_leave_year,
 )
 from leave_request.services import (
     create_holiday as create_holiday_service,
@@ -137,7 +136,6 @@ class TestIngestDebounceTimezoneAndStatuses:
             is_half_day=False,
             status=LeaveRequestStatus.APPROVED,
             days_count=Decimal("1.0"),
-            leave_year=get_leave_year(days[7]),
         )
         LeaveRequest.objects.create(
             requester=emp,
@@ -147,7 +145,6 @@ class TestIngestDebounceTimezoneAndStatuses:
             is_half_day=True,
             status=LeaveRequestStatus.APPROVED,
             days_count=Decimal("0.5"),
-            leave_year=get_leave_year(days[8]),
         )
 
         # Include a punch at 18:30 UTC on days[9], which is 00:15 +05:45 on days[10] (midnight boundary!)
@@ -240,7 +237,6 @@ class TestIngestDebounceTimezoneAndStatuses:
                 is_half_day=True,
                 status=LeaveRequestStatus.APPROVED,
                 days_count=Decimal("0.5"),
-                leave_year=get_leave_year(half_day),
             )
 
         punches = [
@@ -408,8 +404,11 @@ class TestHooksCorrectionsPermissionsAndCommands:
 
         # Leave approval flips absent -> on_leave
         lt = create_leave_type(name="Annual", code="HOOKAL", is_paid=True, tracks_balance=True)
-        create_leave_balance(
-            user=emp, leave_type=lt, year=get_leave_year(d), allocated_days=Decimal("10.0")
+        bal = create_leave_balance(
+            user=emp,
+            leave_type=lt,
+            period_start=d.replace(day=1),
+            allocated_days=Decimal("10.0"),
         )
         req = LeaveRequest.objects.create(
             requester=emp,
@@ -419,7 +418,11 @@ class TestHooksCorrectionsPermissionsAndCommands:
             is_half_day=False,
             status=LeaveRequestStatus.PENDING,
             days_count=Decimal("1.0"),
-            leave_year=get_leave_year(d),
+        )
+        LeaveRequestAllocation.objects.create(
+            leave_request=req,
+            leave_balance=bal,
+            days=Decimal("1.0"),
         )
         decide_leave_request(actor=admin, leave_request=req, decision="approved")
         assert AttendanceDay.objects.get(user=emp, date=d).status == AttendanceStatus.ON_LEAVE

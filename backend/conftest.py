@@ -11,6 +11,11 @@ def _clear_cache_between_tests():
     cache.clear()
 
 
+@pytest.fixture(autouse=True)
+def _isolated_leave_documents_root(settings, tmp_path):
+    settings.LEAVE_DOCUMENTS_ROOT = tmp_path / "leave_documents"
+
+
 @pytest.fixture
 def api_client() -> APIClient:
     return APIClient()

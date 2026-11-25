@@ -288,6 +288,7 @@ SPECTACULAR_SETTINGS = {
         "ReportStatusEnum": "reports.models.ReportStatus.choices",
         "ReportReviewStatusEnum": "reports.models.ReportReviewStatus.choices",
         "LeaveRequestStatusEnum": "leave_request.models.LeaveRequestStatus.choices",
+        "LeaveReasonCategoryEnum": "leave_request.models.LeaveReasonCategory.choices",
         "LeaveDecisionEnum": "leave_request.models.LeaveDecisionChoice.choices",
         "NotificationTypeEnum": "notifications.models.NotificationType.choices",
         "AttendanceStatusEnum": "attendance.models.AttendanceStatus.choices",
@@ -306,10 +307,41 @@ EMPLOYEE_ID_GENERATOR = os.getenv(
 )
 
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "noreply@pocomat.com")
+FRONTEND_BASE_URL = os.getenv("FRONTEND_BASE_URL", "").strip().rstrip("/")
 PASSWORD_RESET_URL_TEMPLATE = os.getenv(
     "PASSWORD_RESET_URL_TEMPLATE",
     "http://localhost:3000/reset-password?uid={uid}&token={token}",
 )
+
+# Email / Mailers configuration (Django 6.1 MAILERS built from standard EMAIL_* env vars)
+_EMAIL_BACKEND = (
+    os.getenv("EMAIL_BACKEND", "").strip() or "django.core.mail.backends.console.EmailBackend"
+)
+_EMAIL_HOST = os.getenv("EMAIL_HOST", "").strip()
+_EMAIL_PORT_RAW = os.getenv("EMAIL_PORT", "").strip()
+_EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "").strip()
+_EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+_EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "False").lower() in ("true", "1", "yes")
+_EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "False").lower() in ("true", "1", "yes")
+
+_DEFAULT_MAILER: dict[str, object] = {"BACKEND": _EMAIL_BACKEND}
+if _EMAIL_BACKEND.endswith(".smtp.EmailBackend"):
+    _DEFAULT_MAILER["OPTIONS"] = {
+        "host": _EMAIL_HOST or "localhost",
+        "port": (
+            int(_EMAIL_PORT_RAW)
+            if _EMAIL_PORT_RAW
+            else (465 if _EMAIL_USE_SSL else 587 if _EMAIL_USE_TLS else 25)
+        ),
+        "username": _EMAIL_HOST_USER or None,
+        "password": _EMAIL_HOST_PASSWORD or None,
+        "use_tls": _EMAIL_USE_TLS,
+        "use_ssl": _EMAIL_USE_SSL,
+    }
+
+MAILERS = {
+    "default": _DEFAULT_MAILER,
+}
 
 
 # Daily Reports configuration
@@ -320,6 +352,12 @@ REPORT_REVIEW_MANDATORY = os.getenv("REPORT_REVIEW_MANDATORY", "True").lower() i
     "1",
     "yes",
 )
+REPORT_REMINDER_ENABLED = os.getenv("REPORT_REMINDER_ENABLED", "True").lower() in (
+    "true",
+    "1",
+    "yes",
+)
+REPORT_REMINDER_TIME = os.getenv("REPORT_REMINDER_TIME", "20:00").strip() or "20:00"
 
 
 # Leave configuration
@@ -330,9 +368,34 @@ LEAVE_MAX_BACKDATE_DAYS = int(os.getenv("LEAVE_MAX_BACKDATE_DAYS", "7"))
 LEAVE_WEEKLY_OFF_DAYS = [
     int(day.strip()) for day in os.getenv("LEAVE_WEEKLY_OFF_DAYS", "5,6").split(",") if day.strip()
 ]
-LEAVE_YEAR_START_MONTH = int(os.getenv("LEAVE_YEAR_START_MONTH", "1"))
 LEAVE_REVERT_WINDOW_HOURS = int(os.getenv("LEAVE_REVERT_WINDOW_HOURS", "24"))
 LEAVE_REASON_MIN_LENGTH = int(os.getenv("LEAVE_REASON_MIN_LENGTH", "10"))
+LEAVE_ACCRUAL_START_MONTH = os.getenv("LEAVE_ACCRUAL_START_MONTH", "").strip()
+LEAVE_BALANCE_MAX_BACKFILL_MONTHS = int(os.getenv("LEAVE_BALANCE_MAX_BACKFILL_MONTHS", "24"))
+LEAVE_ACCRUAL_ROLES = [
+    role.strip()
+    for role in os.getenv("LEAVE_ACCRUAL_ROLES", "admin,employee,intern,student").split(",")
+    if role.strip()
+]
+_leave_docs_root_env = os.getenv("LEAVE_DOCUMENTS_ROOT", "").strip()
+LEAVE_DOCUMENTS_ROOT = (
+    Path(_leave_docs_root_env)
+    if _leave_docs_root_env
+    else BASE_DIR / "private_media" / "leave_documents"
+)
+LEAVE_DOCUMENTS_STORAGE = (
+    os.getenv("LEAVE_DOCUMENTS_STORAGE", "").strip()
+    or "django.core.files.storage.FileSystemStorage"
+)
+LEAVE_DOCUMENT_MAX_BYTES = int(os.getenv("LEAVE_DOCUMENT_MAX_BYTES", str(5 * 1024 * 1024)))
+LEAVE_DOCUMENT_MAX_PER_REQUEST = int(os.getenv("LEAVE_DOCUMENT_MAX_PER_REQUEST", "5"))
+LEAVE_PROOF_REQUIRED_CATEGORIES = [
+    category.strip().lower()
+    for category in os.getenv("LEAVE_PROOF_REQUIRED_CATEGORIES", "sick,travel").split(",")
+    if category.strip()
+]
+LEAVE_TRAVEL_PROOF_WINDOW_DAYS = int(os.getenv("LEAVE_TRAVEL_PROOF_WINDOW_DAYS", "0"))
+LEAVE_SICK_PROOF_WINDOW_DAYS = os.getenv("LEAVE_SICK_PROOF_WINDOW_DAYS", "").strip()
 
 
 # Notifications configuration

@@ -195,6 +195,9 @@ def create_leave_type(
     is_paid: bool = True,
     tracks_balance: bool = True,
     requires_approval: bool = True,
+    monthly_allowance: Decimal = Decimal("1.0"),
+    carries_over: bool = False,
+    carry_over_max_days: Decimal = Decimal("0.0"),
     is_active: bool = True,
 ) -> LeaveType:
     seq = next(_lt_seq)
@@ -204,6 +207,9 @@ def create_leave_type(
         is_paid=is_paid,
         tracks_balance=tracks_balance,
         requires_approval=requires_approval,
+        monthly_allowance=monthly_allowance,
+        carries_over=carries_over,
+        carry_over_max_days=carry_over_max_days,
         is_active=is_active,
     )
 
@@ -212,14 +218,16 @@ def create_leave_balance(
     *,
     user: User,
     leave_type: LeaveType,
-    year: int,
-    allocated_days: Decimal = Decimal("12.0"),
+    period_start: date,
+    carried_in_days: Decimal = Decimal("0.0"),
+    allocated_days: Decimal = Decimal("1.0"),
     used_days: Decimal = Decimal("0.0"),
 ) -> LeaveBalance:
     return LeaveBalance.objects.create(
         user=user,
         leave_type=leave_type,
-        year=year,
+        period_start=period_start.replace(day=1),
+        carried_in_days=carried_in_days,
         allocated_days=allocated_days,
         used_days=used_days,
     )
