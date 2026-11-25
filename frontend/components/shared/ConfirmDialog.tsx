@@ -81,7 +81,11 @@ export function ConfirmDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog 
+    open={open} onOpenChange={(next) => {
+      if (next) onOpenChange(true)
+        else handleCancel()
+    }}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

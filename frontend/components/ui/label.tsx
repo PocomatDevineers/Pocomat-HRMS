@@ -1,12 +1,9 @@
-"use client"
+import * as React from "react";
+import { cn } from "@/lib/utils"; // keep your existing cn import
 
-import * as React from "react"
-import { Field } from "@base-ui/react/field"
-import { cn } from "cn"
-
-function Label({ className, ...props }: Field.Label.Props) {
+function Label({ className, ...props }: React.ComponentProps<"label">) {
   return (
-    <Field.Label
+    <label
       data-slot="label"
       className={cn(
         "text-sm font-medium leading-none text-foreground peer-disabled:cursor-not-allowed peer-disabled:opacity-50",
@@ -14,7 +11,7 @@ function Label({ className, ...props }: Field.Label.Props) {
       )}
       {...props}
     />
-  )
+  );
 }
 
-export { Label }
+export { Label };
