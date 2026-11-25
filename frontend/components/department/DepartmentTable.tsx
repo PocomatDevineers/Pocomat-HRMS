@@ -29,9 +29,12 @@ export default function DepartmentTable({ departments, onArchive }: Props) {
   const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Inactive'>('All')
 
   const rows = departments.filter((d) => {
+    const q = query.trim().toLowerCase()
     const matchQ =
-      d.name.toLowerCase().includes(query.toLowerCase()) ||
-      d.code.toLowerCase().includes(query.toLowerCase())
+      !q ||
+      d.name.toLowerCase().includes(q) ||
+      d.code.toLowerCase().includes(q) ||
+      d.description.toLowerCase().includes(q)
     const matchS =
       statusFilter === 'All' ||
       (statusFilter === 'Active' && d.is_active) ||
@@ -67,9 +70,10 @@ export default function DepartmentTable({ departments, onArchive }: Props) {
         </select>
       </div>
 
-      {/* Table */}
+      {/* Table — horizontally scrollable on mobile */}
       <div className="bg-card border border-border rounded-2xl overflow-hidden">
-        <table className="w-full text-sm">
+        <div className="overflow-x-auto">
+        <table className="w-full text-sm min-w-[600px]">
           <thead>
             <tr className="border-b border-border text-muted-foreground text-xs font-semibold uppercase tracking-wide">
               <th className="text-left px-5 py-3">Department</th>
@@ -148,6 +152,7 @@ export default function DepartmentTable({ departments, onArchive }: Props) {
             )}
           </tbody>
         </table>
+        </div>
       </div>
     </>
   )
