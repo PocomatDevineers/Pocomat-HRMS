@@ -68,6 +68,6 @@ export function buildNav(user: SessionUser): NavItem[] {
     );
   }
 
-  items.push({ label: "My Profile", href: "/profile", icon: User });
+  items.push({ label: "My Profile", href: isAdmin ? "/admin/profile" : "/employee/profile", icon: User });
   return items;
 }

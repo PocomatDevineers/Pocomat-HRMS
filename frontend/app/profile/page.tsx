@@ -1,7 +1,7 @@
-import ProfileClient from "./ProfileClient";
-import { mockUserProfile } from "@/mocks/profileMockApi";
+import { redirect } from "next/navigation";
 
 export default function ProfilePage() {
-  // TODO: replace mockUserProfile with getMyProfile(token) when auth is wired
-  return <ProfileClient user={mockUserProfile} />;
+  // TODO: read role from real session/JWT and redirect to the correct profile.
+  // For now, default to employee. Change to "/admin/profile" for admin testing.
+  redirect("/employee/profile");
 }
