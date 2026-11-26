@@ -94,7 +94,7 @@ export default function AdminLeavePage() {
         <Button
           variant="outline"
           className="h-auto flex-col gap-3 p-6"
-          onClick={() => router.push("/admin/leave/calender")}
+          onClick={() => router.push("/admin/leave/calendar")}
         >
           <CalendarDays className="h-8 w-8 text-primary" />
           <div className="space-y-1 text-center">

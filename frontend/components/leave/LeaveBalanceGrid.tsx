@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { CalendarOff } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -29,11 +29,17 @@ const YEARS_AHEAD = 1;
  * Includes skeleton, empty and error states.
  */
 export function LeaveBalanceGrid({ className = "" }: LeaveBalanceGridProps) {
-  const currentYear = new Date().getFullYear();
-  const [selectedYear, setSelectedYear] = useState(currentYear);
+  const [currentYear, setCurrentYear] = useState<number | null>(null);
+  const [selectedYear, setSelectedYear] = useState<number | null>(null);
+
+  useEffect(() => {
+    const year = new Date().getFullYear();
+    setCurrentYear(year);
+    setSelectedYear(year);
+  }, []);
 
   // TODO: confirm the reload function name in hooks/useAsync.ts (reload vs refetch)
-  const { data: balances, loading, error, reload } = useMyBalance(selectedYear);
+  const { data: balances, loading, error, reload } = useMyBalance(selectedYear || undefined);
 
   // `error` is typed unknown, so `error && <JSX/>` is not renderable. Use a boolean instead.
   const hasError = error != null;
@@ -45,11 +51,13 @@ export function LeaveBalanceGrid({ className = "" }: LeaveBalanceGridProps) {
   const hasCards = trackedBalances.length > 0;
 
   const yearItems = useMemo(
-    () =>
-      Array.from(
+    () => {
+      if (!currentYear) return [];
+      return Array.from(
         { length: YEARS_BACK + YEARS_AHEAD + 1 },
         (_, i) => currentYear - YEARS_BACK + i,
-      ).map((year) => ({ value: String(year), label: String(year) })),
+      ).map((year) => ({ value: String(year), label: String(year) }));
+    },
     [currentYear],
   );
 

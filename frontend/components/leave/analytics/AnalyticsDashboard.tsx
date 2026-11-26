@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -62,15 +62,24 @@ async function fetchYearRequests(year: number) {
  * Admins see everyone; department managers see their managed departments only.
  */
 export function AnalyticsDashboard({ className = "" }: AnalyticsDashboardProps) {
-  const currentYear = new Date().getFullYear();
-  const [selectedYear, setSelectedYear] = useState(currentYear);
+  const [currentYear, setCurrentYear] = useState<number | null>(null);
+  const [selectedYear, setSelectedYear] = useState<number | null>(null);
+
+  // Initialize current year on mount to avoid prerender issues
+  useEffect(() => {
+    const year = new Date().getFullYear();
+    setCurrentYear(year);
+    setSelectedYear(year);
+  }, []);
 
   const yearItems = useMemo(
-    () =>
-      Array.from(
+    () => {
+      if (!currentYear) return [];
+      return Array.from(
         { length: YEARS_BACK + YEARS_AHEAD + 1 },
         (_, i) => currentYear - YEARS_BACK + i,
-      ).map((year) => ({ value: String(year), label: String(year) })),
+      ).map((year) => ({ value: String(year), label: String(year) }));
+    },
     [currentYear],
   );
 
@@ -79,7 +88,10 @@ export function AnalyticsDashboard({ className = "" }: AnalyticsDashboardProps) 
     if (value) setSelectedYear(Number(value));
   }, []);
 
-  const fetchRequests = useCallback(() => fetchYearRequests(selectedYear), [selectedYear]);
+  const fetchRequests = useCallback(() => {
+    if (!selectedYear) return Promise.resolve({ requests: [], total: 0 });
+    return fetchYearRequests(selectedYear);
+  }, [selectedYear]);
   const { data, loading, error, reload } = useAsync(fetchRequests);
 
   const requests = useMemo(() => data?.requests ?? [], [data]);
@@ -87,7 +99,10 @@ export function AnalyticsDashboard({ className = "" }: AnalyticsDashboardProps) 
   const truncated = total > requests.length;
 
   const monthlyData = useMemo(
-    () => computeMonthlyRequests(requests, selectedYear),
+    () => {
+      if (!selectedYear) return [];
+      return computeMonthlyRequests(requests, selectedYear);
+    },
     [requests, selectedYear],
   );
   const statusData = useMemo(() => computeStatusDistribution(requests), [requests]);
@@ -95,6 +110,7 @@ export function AnalyticsDashboard({ className = "" }: AnalyticsDashboardProps) 
   const employeeData = useMemo(() => computeEmployeeSummary(requests), [requests]);
 
   const handleExportMonthly = useCallback(() => {
+    if (!selectedYear) return;
     const csv = generateMonthlyRequestCSV(monthlyData, selectedYear);
     downloadCSV(csv, `monthly-requests-${selectedYear}.csv`);
   }, [monthlyData, selectedYear]);
@@ -127,9 +143,9 @@ export function AnalyticsDashboard({ className = "" }: AnalyticsDashboardProps) 
 
           <Select
             items={yearItems}
-            value={String(selectedYear)}
+            value={selectedYear ? String(selectedYear) : ""}
             onValueChange={handleYearChange}
-            disabled={loading}
+            disabled={loading || !selectedYear}
           >
             <SelectTrigger className="w-30" aria-label="Select year">
               <SelectValue />
@@ -163,7 +179,7 @@ export function AnalyticsDashboard({ className = "" }: AnalyticsDashboardProps) 
       )}
 
       {/* Loading skeleton */}
-      {loading && (
+      {(loading || !selectedYear) && (
         <div className="space-y-6" aria-busy="true">
           <div className="h-300px animate-pulse rounded-xl bg-muted" />
           <div className="grid gap-6 lg:grid-cols-2">
@@ -185,7 +201,7 @@ export function AnalyticsDashboard({ className = "" }: AnalyticsDashboardProps) 
       )}
 
       {/* Analytics content */}
-      {!loading && !hasError && requests.length > 0 && (
+      {!loading && !hasError && requests.length > 0 && selectedYear && (
         <div className="space-y-6">
           <MonthlyRequestsChart data={monthlyData} year={selectedYear} />
 

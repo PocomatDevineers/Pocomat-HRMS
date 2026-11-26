@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/shared/pageHeader";
@@ -17,19 +17,23 @@ import type { LeaveListParams } from "@/types/leave";
 
 export default function EmployeeLeavePage() {
   const router = useRouter();
-  const currentYear = new Date().getFullYear();
+  const [currentYear, setCurrentYear] = useState<number | null>(null);
+
+  useEffect(() => {
+    setCurrentYear(new Date().getFullYear());
+  }, []);
 
   // Memoised so the hooks receive the same objects between renders
   const recentParams: LeaveListParams = useMemo(
-    () => ({ page: 1, pageSize: 5, year: currentYear }),
+    () => ({ page: 1, pageSize: 5, year: currentYear || undefined }),
     [currentYear]
   );
   const pendingParams: LeaveListParams = useMemo(
-    () => ({ page: 1, pageSize: 1, year: currentYear, status: "PENDING" }),
+    () => ({ page: 1, pageSize: 1, year: currentYear || undefined, status: "PENDING" }),
     [currentYear]
   );
   const approvedParams: LeaveListParams = useMemo(
-    () => ({ page: 1, pageSize: 100, year: currentYear, status: "APPROVED" }),
+    () => ({ page: 1, pageSize: 100, year: currentYear || undefined, status: "APPROVED" }),
     [currentYear]
   );
 
@@ -37,13 +41,18 @@ export default function EmployeeLeavePage() {
   const { data: pending } = useMyRequests(pendingParams);
   const { data: approved } = useMyRequests(approvedParams);
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const [today, setToday] = useState<Date | null>(null);
+
+  useEffect(() => {
+    const now = new Date();
+    now.setHours(0, 0, 0, 0);
+    setToday(now);
+  }, []);
 
   const stats = {
     pending: pending?.count,
     approvedThisYear: approved?.count,
-    upcomingApproved: approved?.results.filter((r) => parseISO(r.startDate) >= today).length,
+    upcomingApproved: today ? approved?.results.filter((r) => parseISO(r.startDate) >= today).length : 0,
   };
 
   const renderRecent = () => {
