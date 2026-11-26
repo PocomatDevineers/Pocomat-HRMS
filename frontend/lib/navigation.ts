@@ -69,6 +69,5 @@ export function buildNav(user: SessionUser): NavItem[] {
   }
 
   items.push({ label: "My Profile", href: "/profile", icon: User });
-
   return items;
 }
