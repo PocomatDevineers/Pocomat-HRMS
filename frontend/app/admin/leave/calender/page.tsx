@@ -1,1 +1,0 @@
-export default function AdminLeaveCalenderPage() { return <div>Calendar</div> }

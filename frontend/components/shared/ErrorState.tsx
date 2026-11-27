@@ -36,7 +36,7 @@ export function ErrorState({ error, onRetry, message, className = "" }: ErrorSta
   if (isForbidden(error)) {
     return (
       <div
-        className={`flex min-h-[280px] flex-col items-center justify-center gap-3 rounded-lg border border-destructive/20 bg-destructive/5 px-4 py-8 text-center md:min-h-80 md:gap-4 md:py-12 ${className}`}
+        className={`flex min-h-70 flex-col items-center justify-center gap-3 rounded-lg border border-destructive/20 bg-destructive/5 px-4 py-8 text-center md:min-h-80 md:gap-4 md:py-12 ${className}`}
         role="alert"
         aria-live="assertive"
       >
@@ -57,7 +57,7 @@ export function ErrorState({ error, onRetry, message, className = "" }: ErrorSta
   if (isNotFound(error)) {
     return (
       <div
-        className={`flex min-h-[280px] flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border bg-muted/30 px-4 py-8 text-center md:min-h-[320px] md:gap-4 md:py-12 ${className}`}
+        className={`flex min-h-80 flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border bg-muted/30 px-4 py-8 text-center md:min-h-80 md:gap-4 md:py-12 ${className}`}
         role="alert"
         aria-live="assertive"
       >
@@ -82,7 +82,7 @@ export function ErrorState({ error, onRetry, message, className = "" }: ErrorSta
   // Generic error (network, 5xx, etc.)
   return (
     <div
-      className={`flex min-h-[280px] flex-col items-center justify-center gap-3 rounded-lg border border-destructive/20 bg-destructive/5 px-4 py-8 text-center md:min-h-[320px] md:gap-4 md:py-12 ${className}`}
+      className={`flex min-h-70 flex-col items-center justify-center gap-3 rounded-lg border border-destructive/20 bg-destructive/5 px-4 py-8 text-center md:min-h-80 md:gap-4 md:py-12 ${className}`}
       role="alert"
       aria-live="assertive"
     >
