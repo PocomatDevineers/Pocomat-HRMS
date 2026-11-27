@@ -17,10 +17,11 @@ export interface NavItem {
 
 export function buildNav(user: SessionUser): NavItem[] {
   const isAdmin = user.role === "admin";
+  const base = isAdmin ? "/admin" : "/employee";
 
   const items: NavItem[] = [
-    { label: "Dashboard",    href: "/",                  icon: LayoutDashboard },
-    { label: "Attendance",   href: "/attendance",        icon: Clock },
+    { label: "Dashboard", href: "/", icon: LayoutDashboard },
+    { label: "Attendance", href: `${base}/attendance`, icon: Clock },
     {
       label: "My Leave",
       href: "/employee/leave",
@@ -46,7 +47,7 @@ export function buildNav(user: SessionUser): NavItem[] {
   }
 
   items.push(
-    { label: "Daily Reports", href: "/daily-reports", icon: ClipboardList },
+    { label: "Daily Reports", href: `${base}/daily-reports`, icon: ClipboardList },
     {
       label: "Departments",
       href: isAdmin ? "/admin/department" : "/employee/department",
@@ -58,17 +59,21 @@ export function buildNav(user: SessionUser): NavItem[] {
           ]
         : undefined,
     },
-    { label: "My Projects", href: "/projects", icon: FolderKanban },
+    { label: "My Projects", href: `${base}/projects`, icon: FolderKanban },
   );
 
   if (isHrAdmin(user)) {
     items.push(
       { label: "Users",   href: "/admin/users",   icon: Users },
-      { label: "Reports", href: "/admin/reports", icon: BarChart3 },
+      { label: "Reports", href: "/admin/reports",  icon: BarChart3 },
     );
   }
 
-  items.push({ label: "My Profile", href: "/profile", icon: User });
+  items.push({
+    label: "My Profile",
+    href: isAdmin ? "/admin/profile" : "/employee/profile",
+    icon: User,
+  });
 
   return items;
 }

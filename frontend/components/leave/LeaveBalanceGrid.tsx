@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CalendarOff } from "lucide-react";
+
+import { LeaveBalanceCard } from "@/components/leave/LeaveBalanceCard";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Select,
@@ -13,7 +15,7 @@ import {
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { useMyBalance } from "@/hooks/useMyBalance";
-import { LeaveBalanceCard } from "./LeaveBalanceCard";
+import { getErrorMessage } from "@/lib/errorHelpers";
 
 interface LeaveBalanceGridProps {
   className?: string;
@@ -38,10 +40,9 @@ export function LeaveBalanceGrid({ className = "" }: LeaveBalanceGridProps) {
     setSelectedYear(year);
   }, []);
 
-  // TODO: confirm the reload function name in hooks/useAsync.ts (reload vs refetch)
-  const { data: balances, loading, error, reload } = useMyBalance(selectedYear || undefined);
+  const { data: balances, loading, error, reload } = useMyBalance(selectedYear ?? undefined);
 
-  // `error` is typed unknown, so `error && <JSX/>` is not renderable. Use a boolean instead.
+  // `error` is typed unknown, so use a boolean rather than `error && ...`
   const hasError = error != null;
 
   const trackedBalances = useMemo(
@@ -50,32 +51,29 @@ export function LeaveBalanceGrid({ className = "" }: LeaveBalanceGridProps) {
   );
   const hasCards = trackedBalances.length > 0;
 
-  const yearItems = useMemo(
-    () => {
-      if (!currentYear) return [];
-      return Array.from(
-        { length: YEARS_BACK + YEARS_AHEAD + 1 },
-        (_, i) => currentYear - YEARS_BACK + i,
-      ).map((year) => ({ value: String(year), label: String(year) }));
-    },
-    [currentYear],
-  );
+  const yearItems = useMemo(() => {
+    if (!currentYear) return [];
+    return Array.from(
+      { length: YEARS_BACK + YEARS_AHEAD + 1 },
+      (_, i) => currentYear - YEARS_BACK + i,
+    ).map((year) => ({ value: String(year), label: String(year) }));
+  }, [currentYear]);
 
   // Base UI Select can send null when nothing is selected, so ignore it
   const handleYearChange = useCallback((value: string | null) => {
     if (value) setSelectedYear(Number(value));
   }, []);
 
-  const handleRetry = useCallback(() => {
-    reload();
-  }, [reload]);
-
   return (
     <div className={className}>
       {/* Header with year selector */}
       <div className="mb-4 flex items-center justify-between gap-3">
         <h3 className="text-sm font-medium text-muted-foreground">Leave balances</h3>
-        <Select items={yearItems} value={String(selectedYear)} onValueChange={handleYearChange}>
+        <Select
+          items={yearItems}
+          value={selectedYear ? String(selectedYear) : null}
+          onValueChange={handleYearChange}
+        >
           <SelectTrigger className="w-30" aria-label="Select year">
             <SelectValue />
           </SelectTrigger>
@@ -110,13 +108,15 @@ export function LeaveBalanceGrid({ className = "" }: LeaveBalanceGridProps) {
       )}
 
       {/* Error state */}
-      {hasError && !loading && <ErrorState error={error} onRetry={handleRetry} />}
+      {hasError && !loading && (
+        <ErrorState error={error} message={getErrorMessage(error)} onRetry={reload} />
+      )}
 
       {/* Empty state: `icon` takes the component itself, not a rendered element */}
       {!loading && !hasError && !hasCards && (
         <EmptyState
           icon={CalendarOff}
-          message={`No tracked leave balances for ${selectedYear}`}
+          message={`No tracked leave balances for ${selectedYear ?? "this year"}`}
           description="Leave balances are allocated by an administrator."
         />
       )}
