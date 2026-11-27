@@ -20,7 +20,7 @@ export function buildNav(user: SessionUser): NavItem[] {
   const base = isAdmin ? "/admin" : "/employee";
 
   const items: NavItem[] = [
-    { label: "Dashboard", href: "/", icon: LayoutDashboard },
+    { label: "Dashboard", href: isAdmin ? "/" : "/employee/dashboard", icon: LayoutDashboard },
     { label: "Attendance", href: `${base}/attendance`, icon: Clock },
     {
       label: "My Leave",
