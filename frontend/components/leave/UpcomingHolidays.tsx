@@ -3,7 +3,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useHolidays } from "@/hooks/useHolidays";
 import { CalendarDays, CalendarOff } from "lucide-react";
-import { parseISODate, formatDate } from "@/lib/dates";
+import { parseISO, formatDate } from "@/lib/dates";
 import { differenceInDays } from "date-fns";
 
 interface UpcomingHolidaysProps {
@@ -16,8 +16,7 @@ interface UpcomingHolidaysProps {
  * Shows date, name, and "in N days" text.
  */
 export function UpcomingHolidays({ limit = 5, className = "" }: UpcomingHolidaysProps) {
-  const currentYear = new Date().getFullYear();
-  const { data: holidays, loading, error, refetch } = useHolidays(currentYear);
+  const { data: holidays, loading, error, reload } = useHolidays();
 
   // Filter and sort upcoming holidays
   const today = new Date();
@@ -25,7 +24,7 @@ export function UpcomingHolidays({ limit = 5, className = "" }: UpcomingHolidays
 
   const upcomingHolidays = (holidays ?? [])
     .map((holiday) => {
-      const holidayDate = parseISODate(holiday.date);
+      const holidayDate = parseISO(holiday.date);
       return {
         ...holiday,
         date: holidayDate,
@@ -46,7 +45,7 @@ export function UpcomingHolidays({ limit = 5, className = "" }: UpcomingHolidays
       </CardHeader>
       <CardContent>
         {/* Loading skeleton */}
-        {loading && (
+        {Boolean(loading) && (
           <div className="space-y-3">
             {Array.from({ length: 3 }).map((_, i) => (
               <div key={i} className="flex items-start justify-between gap-3 animate-pulse">
@@ -61,11 +60,11 @@ export function UpcomingHolidays({ limit = 5, className = "" }: UpcomingHolidays
         )}
 
         {/* Error state */}
-        {error && !loading && (
+        {Boolean(error) && !loading && (
           <div className="text-center">
             <p className="text-sm text-destructive">Failed to load holidays</p>
             <button
-              onClick={refetch}
+              onClick={reload}
               className="mt-2 text-sm font-medium text-primary hover:underline"
             >
               Try again

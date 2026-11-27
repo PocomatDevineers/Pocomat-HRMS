@@ -1,3 +1,5 @@
+import { getAccessToken } from "@/lib/session";
+
 const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
 
 export class ApiError extends Error {
@@ -50,6 +52,7 @@ function parseError(data: unknown, fallback: string) {
 
 export async function api<T>(path: string, options: Options = {}): Promise<T> {
   const { body, params, headers, ...rest } = options;
+  const token = getAccessToken();
   const query = params
     ? "?" + new URLSearchParams(
         Object.entries(params)
@@ -59,10 +62,11 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
     : "";
 
   const res = await fetch(`${BASE_URL}${path}${query}`, {
-    credentials: "include", // TODO: switch to an Authorization header if accounts uses JWT
+    credentials: "include", // kept for cookie-based sessions; JWT is added above when present
     ...rest,
     headers: {
       ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...headers,
     },
     body: body === undefined ? undefined : JSON.stringify(body),

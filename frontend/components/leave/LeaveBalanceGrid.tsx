@@ -3,10 +3,17 @@
 import { useState, useCallback } from "react";
 import { LeaveBalanceCard } from "./LeaveBalanceCard";
 import { Card, CardContent } from "@/components/ui/card";
-import { Select } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { useMyBalance } from "@/hooks/useMyBalance";
+import { getErrorMessage } from "@/lib/errorHelpers";
 import { CalendarOff } from "lucide-react";
 
 interface LeaveBalanceGridProps {
@@ -22,7 +29,7 @@ export function LeaveBalanceGrid({ className = "" }: LeaveBalanceGridProps) {
   const currentYear = new Date().getFullYear();
   const [selectedYear, setSelectedYear] = useState(currentYear);
 
-  const { data: balances, loading, error, refetch } = useMyBalance(selectedYear);
+  const { data: balances, loading, error, reload } = useMyBalance(selectedYear);
 
   // Filter only tracked balances
   const trackedBalances = balances?.filter((b) => b.leaveType.tracksBalance) ?? [];
@@ -35,27 +42,31 @@ export function LeaveBalanceGrid({ className = "" }: LeaveBalanceGridProps) {
     })
   );
 
-  const handleYearChange = useCallback((value: string) => {
-    setSelectedYear(Number(value));
+  const handleYearChange = useCallback((value: string | null) => {
+    if (value) setSelectedYear(Number(value));
   }, []);
 
   const handleRetry = useCallback(() => {
-    refetch();
-  }, [refetch]);
+    reload();
+  }, [reload]);
 
   return (
     <div className={className}>
       {/* Year selector */}
       <div className="mb-4 flex items-center justify-between">
         <h3 className="text-sm font-medium text-muted-foreground">Leave Balances</h3>
-        <Select
-          value={String(selectedYear)}
-          onValueChange={handleYearChange}
-          options={yearOptions}
-          placeholder="Select year"
-          disabled={loading}
-          className="w-[120px]"
-        />
+        <Select value={String(selectedYear)} onValueChange={handleYearChange} disabled={loading}>
+          <SelectTrigger className="w-[120px]">
+            <SelectValue placeholder="Select year" />
+          </SelectTrigger>
+          <SelectContent>
+            {yearOptions.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       {/* Loading skeleton */}
@@ -79,9 +90,10 @@ export function LeaveBalanceGrid({ className = "" }: LeaveBalanceGridProps) {
       )}
 
       {/* Error state */}
-      {error && !loading && (
+      {Boolean(error) && !loading && (
         <ErrorState
-          message={error.message || "Failed to load leave balances"}
+          error={error}
+          message={getErrorMessage(error)}
           onRetry={handleRetry}
         />
       )}
@@ -89,7 +101,7 @@ export function LeaveBalanceGrid({ className = "" }: LeaveBalanceGridProps) {
       {/* Empty state */}
       {!loading && !error && trackedBalances.length === 0 && (
         <EmptyState
-          icon={<CalendarOff className="h-12 w-12" />}
+          icon={CalendarOff}
           message="No tracked balances for this year"
           description="You don't have any leave types with balance tracking for the selected year."
         />
