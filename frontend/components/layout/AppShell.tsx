@@ -1,151 +1,159 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { Search, Users, ChevronRight } from "lucide-react";
 import {
-    LayoutDashboard,
-    Clock,
-    CalendarDays,
-    BarChart2,
-    Building2,
-    FolderKanban,
-    User,
-    Users,
-    Settings,
-    LogOut,
-    Bell,
-} from "lucide-react"
+  getDepartments,
+  getDepartmentHead,
+} from "@/mocks/employeeMockApi";
+import type { Department } from "@/types/employee";
 
-const employeeNav = [
-    {label: "Dashboard", icon: LayoutDashboard, href: "/employee/dashboard"},
-    {label: "Attendance", icon: Clock, href: "/employee/attendance"},
-    {label: "Leave Management", icon: CalendarDays, href:"/employee/leave"},
-    {label: "Daily Reports", icon: BarChart2, href: "/employee/reports"},
-    {label: "Departments", icon: Building2, href:"/employee/departments"},
-    {label: "My Projects", icon: FolderKanban, href: "/empoyee/projects"},
-    {label: "My Profile", icon: User, href:"/employee/profile"},
+// Each department gets a colour for its icon background
+// We cycle through these based on index
+const DEPT_COLORS = [
+  "bg-blue-100 text-blue-600",
+  "bg-purple-100 text-purple-600",
+  "bg-orange-100 text-orange-600",
+  "bg-green-100 text-green-600",
+  "bg-pink-100 text-pink-600",
+  "bg-yellow-100 text-yellow-600",
 ];
 
-const adminNav = [
-  { label: "Dashboard",    icon: LayoutDashboard, href: "/admin/dashboard" },
-  { label: "Departments",  icon: Building2,       href: "/admin/departments" },
-  { label: "Users",        icon: Users,           href: "/admin/users" },
-  { label: "Projects",     icon: FolderKanban,    href: "/admin/projects" },
-  { label: "Reports",      icon: BarChart2,       href: "/admin/reports" },
-  { label: "Settings",     icon: Settings,        href: "/admin/settings" },
-];
+export default function EmployeeDepartmentsPage() {
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
 
-type Role = "employee" | "admin";
-type AppShellProps = {
-    children: React.ReactNode;
-    role?: Role;
-    userName?: string;
-    userRole?: string;
-    userInitial?: string;
-}
+  // Fetch departments when page loads
+  useEffect(() => {
+    getDepartments().then((data) => {
+      setDepartments(data);
+      setLoading(false);
+    });
+  }, []);
 
-function Sidebar({ role, userName, userRole, userInitial }: Omit<AppShellProps, "children">) {
-  const pathname = usePathname();
-  const navItems = role === "admin" ? adminNav : employeeNav;
+  // Filter departments based on search input
+  const filtered = departments.filter(
+    (d) =>
+      d.name.toLowerCase().includes(search.toLowerCase()) ||
+      d.description.toLowerCase().includes(search.toLowerCase())
+  );
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64 text-muted-foreground">
+        Loading departments...
+      </div>
+    );
+  }
 
   return (
-    <aside className="w-56 h-screen bg-card border-r border-border flex flex-col shrink-0">
+    <div className="max-w-5xl mx-auto py-8 px-4">
 
-      {/* Logo */}
-      <div className="px-5 py-5 border-b border-border">
-        <div className="flex items-center gap-2">
-         
-          <div className="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-primary-foreground font-bold text-sm">
-            {userInitial ?? "P"}
-          </div>
-          <div>
-            <p className="text-sm font-bold text-foreground leading-tight">Pocomat</p>
-            <p className="text-[10px] text-muted-foreground leading-tight">HRMS</p>
-          </div>
+      {/* Page heading */}
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold text-foreground">Departments</h1>
+        <p className="text-sm text-muted-foreground mt-1">
+          Explore different departments in our organization
+        </p>
+      </div>
+
+      {/* Search bar */}
+      <div className="relative mb-6 max-w-sm">
+        <Search
+          size={16}
+          className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+        />
+        <input
+          type="text"
+          placeholder="Search departments..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="w-full pl-9 pr-4 py-2 text-sm border border-border rounded-lg bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+        />
+      </div>
+
+      {/* Department cards grid */}
+      {filtered.length === 0 ? (
+        <div className="text-center py-16 text-muted-foreground">
+          No departments found.
         </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filtered.map((dept, index) => {
+            const head = getDepartmentHead(dept.id);
+            const colorClass = DEPT_COLORS[index % DEPT_COLORS.length];
 
-        {/* User info below logo */}
-        <div className="mt-3">
-          <p className="text-sm font-semibold text-foreground">{userName ?? "Employee"}</p>
-          <p className="text-xs text-muted-foreground capitalize">
-            {role === "admin" ? "Administrator" : "Employee"} ▾
+            return (
+              <DepartmentCard
+                key={dept.id}
+                dept={dept}
+                headName={
+                  head?.profile
+                    ? `${head.profile.first_name} ${head.profile.last_name}`
+                    : "No Head Assigned"
+                }
+                colorClass={colorClass}
+              />
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Department Card Component ────────────────────────────────────────────────
+
+function DepartmentCard({
+  dept,
+  headName,
+  colorClass,
+}: {
+  dept: Department;
+  headName: string;
+  colorClass: string;
+}) {
+  return (
+    <div className="bg-card border border-border rounded-xl p-5 flex flex-col gap-4 hover:shadow-md transition-shadow">
+
+      {/* Top: icon + name + description */}
+      <div className="flex items-start gap-3">
+        {/* Coloured icon circle showing department code */}
+        <div
+          className={`w-10 h-10 rounded-lg flex items-center justify-center font-bold text-sm shrink-0 ${colorClass}`}
+        >
+          {dept.code.slice(0, 2)}
+        </div>
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">{dept.name}</h2>
+          <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">
+            {dept.description}
           </p>
         </div>
       </div>
 
-
-      <nav className="flex-1 px-3 py-3 space-y-0.5 overflow-y-auto">
-        {navItems.map(({ label, icon: Icon, href }) => {
-            const isActive = pathname === href || pathname.startsWith(href + "/");
-
-          return (
-            <Link
-              key={href}
-              href={href}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-              isActive
-                  ? "bg-primary text-primary-foreground"       
-                  : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-              }`}
-            >
-              <Icon size={16} />
-              {label}
-            </Link>
-          );
-        })}
-      </nav>
-
-
-      <div className="px-3 py-4 border-t border-border">
-        <button className="flex items-center gap-3 px-3 py-2.5 w-full rounded-lg text-sm font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors">
-          <LogOut size={16} />
-          Logout
-        </button>
+      {/* Middle: Head name + employee count */}
+      <div className="space-y-1">
+        <p className="text-xs text-muted-foreground">
+          Head:{" "}
+          <span className="font-medium text-foreground">{headName}</span>
+        </p>
+        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+          <Users size={12} />
+          <span>{dept.active_member_count} Employees</span>
+        </div>
       </div>
 
-    </aside>
-  );
-}
-
-
-function TopBar() {
-  return (
-    <header className="h-14 bg-card border-b border-border flex items-center justify-end px-6 shrink-0">
-   
-      <div className="relative cursor-pointer">
-        <Bell size={18} className="text-muted-foreground" />
-        <span className="absolute -top-1 -right-1 w-2 h-2 bg-red-500 rounded-full" />
-      </div>
-    </header>
-  );
-}
-
-
-export default function AppShell({
-  children,
-  role = "employee",
-  userName,
-  userRole,
-  userInitial,
-}: AppShellProps) {
-  return (
-    <div className="flex h-screen bg-background overflow-hidden">
-      <Sidebar
-        role={role}
-        userName={userName}
-        userRole={userRole}
-        userInitial={userInitial}
-      />
-
-     
-      <div className="flex flex-col flex-1 overflow-hidden">
-        <TopBar />
-        <main className="flex-1 overflow-y-auto p-6">
-          {children}
-        </main>
-      </div>
+      {/* Bottom: View Details button */}
+      <Link
+        href={`/employee/departments/${dept.id}`}
+        className="flex items-center gap-1 text-xs font-medium text-primary hover:underline mt-auto"
+      >
+        View Details
+        <ChevronRight size={14} />
+      </Link>
     </div>
   );
-
-    
 }
