@@ -1,12 +1,16 @@
-
-import EditEmployeeModal from "@/components/employee/EditEmployeeModal";
 "use client";
 
 import { useEffect, useState } from "react";
 import { Search, Plus, Users, UserCheck, UserMinus, Building2 } from "lucide-react";
-import { getEmployees, getDepartments } from "@/mocks/employeeMockApi";
+import {
+  getEmployees,
+  getDepartments,
+  deactivateEmployee,
+  activateEmployee,
+} from "@/mocks/employeeMockApi";
 import type { Employee, Department } from "@/types/employee";
 import AddEmployeeModal from "@/components/employee/AddEmployeeModal";
+import EditEmployeeModal from "@/components/employee/EditEmployeeModal";
 
 // ─── Stat Card ────────────────────────────────────────────────────────────────
 
@@ -49,7 +53,9 @@ export default function EmployeeDirectoryPage() {
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [tempPassword, setTempPassword] = useState<string | null>(null);
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
-const [editEmployee, setEditEmployee] = useState<Employee | null>(null);
+  const [editEmployee, setEditEmployee] = useState<Employee | null>(null);
+  const [confirmDeactivate, setConfirmDeactivate] = useState<Employee | null>(null);
+  const [actionLoading, setActionLoading] = useState(false);
 
   useEffect(() => {
     async function load() {
@@ -88,6 +94,25 @@ const [editEmployee, setEditEmployee] = useState<Employee | null>(null);
   const activeEmployees = employees.filter((e) => e.is_active).length;
   const inactiveEmployees = employees.filter((e) => !e.is_active).length;
   const totalDepartments = departments.length;
+
+  async function handleDeactivate(employee: Employee) {
+    setActionLoading(true);
+    await deactivateEmployee(employee.id);
+    setEmployees((prev) =>
+      prev.map((e) => (e.id === employee.id ? { ...e, is_active: false } : e))
+    );
+    setConfirmDeactivate(null);
+    setActionLoading(false);
+  }
+
+  async function handleActivate(employee: Employee) {
+    setActionLoading(true);
+    await activateEmployee(employee.id);
+    setEmployees((prev) =>
+      prev.map((e) => (e.id === employee.id ? { ...e, is_active: true } : e))
+    );
+    setActionLoading(false);
+  }
 
   if (loading) {
     return (
@@ -204,13 +229,14 @@ const [editEmployee, setEditEmployee] = useState<Employee | null>(null);
               </tr>
             ) : (
               filtered.map((emp) => (
-               <EmployeeRow
-  key={emp.id}
-  employee={emp}
-  onSelect={() => setSelectedEmployee(emp)}
-  onEdit={() => setEditEmployee(emp)}
-/>
- 
+                <EmployeeRow
+                  key={emp.id}
+                  employee={emp}
+                  onSelect={() => setSelectedEmployee(emp)}
+                  onEdit={() => setEditEmployee(emp)}
+                  onDeactivate={() => setConfirmDeactivate(emp)}
+                  onActivate={() => handleActivate(emp)}
+                />
               ))
             )}
           </tbody>
@@ -245,19 +271,53 @@ const [editEmployee, setEditEmployee] = useState<Employee | null>(null);
           getEmployees().then((data) => setEmployees(data.results));
         }}
       />
-      {/* Edit Employee Modal */}
-<EditEmployeeModal
-  employee={editEmployee}
-  open={editEmployee !== null}
-  onClose={() => setEditEmployee(null)}
-  onSuccess={(updated) => {
-    setEmployees((prev) =>
-      prev.map((e) => (e.id === updated.id ? updated : e))
-    );
-    setEditEmployee(null);
-  }}
-/>
 
+      {/* Edit Employee Modal */}
+      <EditEmployeeModal
+        employee={editEmployee}
+        open={editEmployee !== null}
+        onClose={() => setEditEmployee(null)}
+        onSuccess={(updated) => {
+          setEmployees((prev) =>
+            prev.map((e) => (e.id === updated.id ? updated : e))
+          );
+          setEditEmployee(null);
+        }}
+      />
+
+      {/* Deactivate Confirmation Dialog */}
+      {confirmDeactivate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20">
+          <div className="bg-card border border-border rounded-xl shadow-xl p-6 max-w-sm w-full mx-4">
+            <h3 className="text-sm font-semibold text-foreground mb-2">
+              Deactivate Employee
+            </h3>
+            <p className="text-sm text-muted-foreground mb-4">
+              Are you sure you want to deactivate{" "}
+              <span className="font-medium text-foreground">
+                {confirmDeactivate.profile?.first_name}{" "}
+                {confirmDeactivate.profile?.last_name}
+              </span>
+              ? They will lose access to the system.
+            </p>
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={() => setConfirmDeactivate(null)}
+                className="px-4 py-2 text-sm font-medium text-muted-foreground border border-border rounded-lg hover:bg-muted transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => handleDeactivate(confirmDeactivate)}
+                disabled={actionLoading}
+                className="px-4 py-2 text-sm font-medium bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors disabled:opacity-50"
+              >
+                {actionLoading ? "Deactivating..." : "Yes, Deactivate"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );
@@ -269,10 +329,14 @@ function EmployeeRow({
   employee,
   onSelect,
   onEdit,
+  onDeactivate,
+  onActivate,
 }: {
   employee: Employee;
   onSelect: () => void;
   onEdit: () => void;
+  onDeactivate: () => void;
+  onActivate: () => void;
 }) {
   const firstName = employee.profile?.first_name ?? "";
   const lastName = employee.profile?.last_name ?? "";
@@ -329,23 +393,37 @@ function EmployeeRow({
       <td className="px-4 py-3 text-muted-foreground hidden lg:table-cell text-xs">
         {joinDate}
       </td>
-     <td className="px-4 py-3">
-  <div className="flex items-center gap-2">
-    <button
-      onClick={(e) => { e.stopPropagation(); onSelect(); }}
-      className="text-xs text-muted-foreground hover:text-primary transition-colors px-2 py-1 rounded border border-border hover:border-primary"
-    >
-      View
-    </button>
-    <button
-      onClick={(e) => { e.stopPropagation(); onEdit(); }}
-      className="text-xs text-muted-foreground hover:text-primary transition-colors px-2 py-1 rounded border border-border hover:border-primary"
-    >
-      Edit
-    </button>
-  </div>
-</td>
-
+      <td className="px-4 py-3">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={(e) => { e.stopPropagation(); onSelect(); }}
+            className="text-xs text-muted-foreground hover:text-primary transition-colors px-2 py-1 rounded border border-border hover:border-primary"
+          >
+            View
+          </button>
+          <button
+            onClick={(e) => { e.stopPropagation(); onEdit(); }}
+            className="text-xs text-muted-foreground hover:text-primary transition-colors px-2 py-1 rounded border border-border hover:border-primary"
+          >
+            Edit
+          </button>
+          {employee.is_active ? (
+            <button
+              onClick={(e) => { e.stopPropagation(); onDeactivate(); }}
+              className="text-xs text-red-500 hover:text-red-600 transition-colors px-2 py-1 rounded border border-red-200 hover:border-red-400"
+            >
+              Deactivate
+            </button>
+          ) : (
+            <button
+              onClick={(e) => { e.stopPropagation(); onActivate(); }}
+              className="text-xs text-emerald-600 hover:text-emerald-700 transition-colors px-2 py-1 rounded border border-emerald-200 hover:border-emerald-400"
+            >
+              Activate
+            </button>
+          )}
+        </div>
+      </td>
     </tr>
   );
 }

@@ -219,7 +219,6 @@ export default function AddEmployeeModal({ open, onClose, onSuccess }: Props) {
                 <option value="employee">Employee</option>
                 <option value="admin">Admin</option>
                 <option value="intern">Intern</option>
-                <option value="student">Student</option>
               </select>
             </Field>
           </div>

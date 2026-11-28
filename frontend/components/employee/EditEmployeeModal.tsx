@@ -219,7 +219,6 @@ export default function EditEmployeeModal({
               <option value="employee">Employee</option>
               <option value="admin">Admin</option>
               <option value="intern">Intern</option>
-              <option value="student">Student</option>
             </select>
           </Field>
 
