@@ -1,3 +1,5 @@
+
+import EditEmployeeModal from "@/components/employee/EditEmployeeModal";
 "use client";
 
 import { useEffect, useState } from "react";
@@ -47,6 +49,7 @@ export default function EmployeeDirectoryPage() {
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [tempPassword, setTempPassword] = useState<string | null>(null);
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
+const [editEmployee, setEditEmployee] = useState<Employee | null>(null);
 
   useEffect(() => {
     async function load() {
@@ -201,11 +204,13 @@ export default function EmployeeDirectoryPage() {
               </tr>
             ) : (
               filtered.map((emp) => (
-                <EmployeeRow
-                  key={emp.id}
-                  employee={emp}
-                  onSelect={() => setSelectedEmployee(emp)}
-                />
+               <EmployeeRow
+  key={emp.id}
+  employee={emp}
+  onSelect={() => setSelectedEmployee(emp)}
+  onEdit={() => setEditEmployee(emp)}
+/>
+ 
               ))
             )}
           </tbody>
@@ -240,6 +245,19 @@ export default function EmployeeDirectoryPage() {
           getEmployees().then((data) => setEmployees(data.results));
         }}
       />
+      {/* Edit Employee Modal */}
+<EditEmployeeModal
+  employee={editEmployee}
+  open={editEmployee !== null}
+  onClose={() => setEditEmployee(null)}
+  onSuccess={(updated) => {
+    setEmployees((prev) =>
+      prev.map((e) => (e.id === updated.id ? updated : e))
+    );
+    setEditEmployee(null);
+  }}
+/>
+
 
     </div>
   );
@@ -250,9 +268,11 @@ export default function EmployeeDirectoryPage() {
 function EmployeeRow({
   employee,
   onSelect,
+  onEdit,
 }: {
   employee: Employee;
   onSelect: () => void;
+  onEdit: () => void;
 }) {
   const firstName = employee.profile?.first_name ?? "";
   const lastName = employee.profile?.last_name ?? "";
@@ -309,14 +329,23 @@ function EmployeeRow({
       <td className="px-4 py-3 text-muted-foreground hidden lg:table-cell text-xs">
         {joinDate}
       </td>
-      <td className="px-4 py-3">
-        <button
-          onClick={(e) => { e.stopPropagation(); onSelect(); }}
-          className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded"
-        >
-          •••
-        </button>
-      </td>
+     <td className="px-4 py-3">
+  <div className="flex items-center gap-2">
+    <button
+      onClick={(e) => { e.stopPropagation(); onSelect(); }}
+      className="text-xs text-muted-foreground hover:text-primary transition-colors px-2 py-1 rounded border border-border hover:border-primary"
+    >
+      View
+    </button>
+    <button
+      onClick={(e) => { e.stopPropagation(); onEdit(); }}
+      className="text-xs text-muted-foreground hover:text-primary transition-colors px-2 py-1 rounded border border-border hover:border-primary"
+    >
+      Edit
+    </button>
+  </div>
+</td>
+
     </tr>
   );
 }
