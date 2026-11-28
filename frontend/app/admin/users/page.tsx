@@ -1,6 +1,8 @@
 "use client";
+"use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Search, Plus, Users, UserCheck, UserMinus, Building2 } from "lucide-react";
 import {
   getEmployees,
@@ -11,6 +13,8 @@ import {
 import type { Employee, Department } from "@/types/employee";
 import AddEmployeeModal from "@/components/employee/AddEmployeeModal";
 import EditEmployeeModal from "@/components/employee/EditEmployeeModal";
+import EmployeeDetail from "@/components/employee/EmployeeDetails";
+import { getAuth } from "@/lib/auth";
 
 // ─── Stat Card ────────────────────────────────────────────────────────────────
 
@@ -28,7 +32,7 @@ function StatCard({
   color: string;
 }) {
   return (
-    <div className="bg-card border border-border rounded-xl p-4 flex items-center gap-4">
+    <div className="bg-card border-2 border-[#34B27B] rounded-xl p-4 flex items-center gap-4 shadow-sm hover:shadow-md transition-shadow">
       <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${color}`}>
         <Icon size={18} />
       </div>
@@ -44,6 +48,7 @@ function StatCard({
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function EmployeeDirectoryPage() {
+  const router = useRouter();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [search, setSearch] = useState("");
@@ -59,6 +64,17 @@ export default function EmployeeDirectoryPage() {
 
   useEffect(() => {
     async function load() {
+      // Check auth — redirect if not admin
+      const auth = getAuth();
+      if (!auth) {
+        router.push("/login");
+        return;
+      }
+      if (auth.role !== "admin") {
+        router.push("/employee/profile");
+        return;
+      }
+
       const [empData, deptData] = await Promise.all([
         getEmployees(),
         getDepartments(),
@@ -68,7 +84,7 @@ export default function EmployeeDirectoryPage() {
       setLoading(false);
     }
     load();
-  }, []);
+  }, [router]);
 
   const filtered = employees.filter((emp) => {
     const fullName = `${emp.profile?.first_name ?? ""} ${emp.profile?.last_name ?? ""}`.toLowerCase();
@@ -128,9 +144,6 @@ export default function EmployeeDirectoryPage() {
       {/* Page header */}
       <div>
         <h1 className="text-2xl font-bold text-foreground">Employee Directory</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Manage all employees in your organization
-        </p>
       </div>
 
       {/* Stat cards */}
@@ -318,6 +331,13 @@ export default function EmployeeDirectoryPage() {
           </div>
         </div>
       )}
+
+      {/* Employee Detail Panel */}
+      <EmployeeDetail
+        employee={selectedEmployee}
+        open={selectedEmployee !== null}
+        onClose={() => setSelectedEmployee(null)}
+      />
 
     </div>
   );
