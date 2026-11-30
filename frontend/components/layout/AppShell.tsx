@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { Bell, LogOut, Menu } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -143,7 +143,9 @@ function SidebarContent({
         <div className="text-xs text-sidebar-foreground/70">{ROLE_LABEL[user.role]}</div>
       </div>
 
-      <SidebarNav items={items} onNavigate={onNavigate} />
+     <Suspense fallback={<div className="flex-1" />}>
+  <SidebarNav items={items} onNavigate={onNavigate} />
+</Suspense>
 
       <div className="border-t border-sidebar-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <button

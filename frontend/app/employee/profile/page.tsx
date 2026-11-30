@@ -1,4 +1,4 @@
-import ProfileClient from "@/app/profile/ProfileClient";
+﻿import ProfileClient from "@/app/profile/ProfileClient";
 import { mockUserProfile } from "@/mocks/profileMockApi";
 
 export default function EmployeeProfilePage() {
