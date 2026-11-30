@@ -23,7 +23,7 @@ import {
 } from "@/components/daily-report/DailyReportStatsCards";
 import { DailyReportTable } from "@/components/daily-report/DailyReportTable";
 import { ReportReviewDialog } from "@/components/daily-report/ReportReviewDialog";
-import { useDailyReports, useReportProjects, type ReportListKind } from "@/hooks/useDailyReports";
+import { useDailyReports, useReportProjects, useReportTasks, type ReportListKind } from "@/hooks/useDailyReports";
 import { getErrorMessage } from "@/lib/errorHelpers";
 import { dailyReportService } from "@/services/dailyReportService";
 import type {
@@ -59,6 +59,7 @@ export function DailyReportsClient({ variant, currentUser }: Props) {
 
   const { data, loading, error, reload } = useDailyReports(kind, filters, currentUser.id);
   const projectsState = useReportProjects();
+  const tasksState = useReportTasks(); // MOCK ONLY
   const reports = data?.results ?? [];
   const stats = statsFromReports(reports);
 
@@ -271,12 +272,14 @@ export function DailyReportsClient({ variant, currentUser }: Props) {
           <DailyReportForm
             mode={editing ? "edit" : "create"}
             projects={projectsState.data ?? []}
+            tasks={tasksState.data ?? []}
             defaultValues={
               editing
                 ? {
                     reportDate: editing.reportDate,
                     content: editing.content,
                     projectId: editing.project?.id ?? null,
+                    taskId: editing.task?.id ?? null, // MOCK ONLY
                     status: editing.status,
                   }
                 : undefined

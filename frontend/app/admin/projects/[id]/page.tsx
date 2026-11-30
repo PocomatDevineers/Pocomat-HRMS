@@ -1,0 +1,257 @@
+"use client";
+
+import { use, Suspense, useState } from "react";
+import { useProjectById } from "@/hooks/useProjectById";
+import { useProjectMembers } from "@/hooks/useProjectMembers";
+import { useProjectTasks } from "@/hooks/useProjectTasks";
+import { PageHeader } from "@/components/shared/pageHeader";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { ErrorState } from "@/components/shared/ErrorState";
+import { ProjectStatusBadge } from "@/components/projects/ProjectStatusBadge";
+import { ProjectMemberBadge } from "@/components/projects/ProjectMemberBadge";
+import { ProjectProgress } from "@/components/projects/ProjectProgress";
+import { TeamManagementPanel } from "@/components/projects/TeamManagementPanel";
+import { TaskAssignmentPanel } from "@/components/tasks/TaskAssignmentPanel";
+import { Card } from "@/components/ui/card";
+import { Calendar, Building2, Users, User, Loader2, ArrowLeft, CheckCircle2, X } from "lucide-react";
+import { format } from "date-fns";
+import Link from "next/link";
+import { getCurrentUser } from "@/lib/auth";
+import { projectService } from "@/services/projectService";
+import { taskService } from "@/services/taskService";
+import { getErrorMessage } from "@/lib/errorHelpers";
+import type { ProjectMemberRole } from "@/types/project";
+import type { CreateTaskPayload, UpdateTaskPayload } from "@/types/task";
+
+function ProjectDetailsContent({ id }: { id: string }) {
+  const currentUser = getCurrentUser();
+  const { data: project, loading: projectLoading, error: projectError, reload: reloadProject } = useProjectById(id);
+  const { data: membersData, loading: membersLoading, reload: reloadMembers } = useProjectMembers(id, { active_only: true });
+  const { data: tasksData, loading: tasksLoading, reload: reloadTasks } = useProjectTasks(id);
+
+  const [notice, setNotice] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  if (projectError) {
+    return <ErrorState error={projectError} message="Failed to load project details" />;
+  }
+
+  if (projectLoading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (!project) {
+    return <EmptyState message="Project not found" description="The project you're looking for doesn't exist." />;
+  }
+
+  const members = membersData?.results || [];
+  const tasks = tasksData?.results || [];
+  const progress = project.status === "completed" ? 100 : project.status === "active" ? 65 : 20;
+
+  async function handleAddMember(userId: string, role: ProjectMemberRole) {
+    if (!project) return;
+    setActionError(null);
+    try {
+      await projectService.addProjectMember(project.id, {
+        user_id: userId,
+        role_in_project: role,
+      });
+      setNotice(`Team member added successfully!`);
+      reloadMembers();
+      reloadProject();
+    } catch (err) {
+      setActionError(getErrorMessage(err));
+      throw err;
+    }
+  }
+
+  async function handleRemoveMember(userId: string) {
+    if (!project) return;
+    setActionError(null);
+    try {
+      await projectService.removeProjectMember(project.id, userId);
+      setNotice("Team member removed successfully.");
+      reloadMembers();
+      reloadProject();
+    } catch (err) {
+      setActionError(getErrorMessage(err));
+      throw err;
+    }
+  }
+
+  async function handleCreateTask(payload: CreateTaskPayload) {
+    setActionError(null);
+    try {
+      await taskService.createTask(payload);
+      setNotice("Task created successfully!");
+      reloadTasks();
+    } catch (err) {
+      setActionError(getErrorMessage(err));
+      throw err;
+    }
+  }
+
+  async function handleUpdateTask(taskId: string, updates: UpdateTaskPayload) {
+    setActionError(null);
+    try {
+      await taskService.updateTask(taskId, updates);
+      setNotice("Task updated successfully!");
+      reloadTasks();
+    } catch (err) {
+      setActionError(getErrorMessage(err));
+      throw err;
+    }
+  }
+
+  async function handleDeleteTask(taskId: string) {
+    setActionError(null);
+    try {
+      await taskService.deleteTask(taskId);
+      setNotice("Task deleted successfully.");
+      reloadTasks();
+    } catch (err) {
+      setActionError(getErrorMessage(err));
+      throw err;
+    }
+  }
+
+  return (
+    <>
+      <PageHeader
+        title={project.name}
+        description={project.description}
+        breadcrumb={
+          <Link href="/admin/projects" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
+            <ArrowLeft className="h-4 w-4" />
+            Back to All Projects
+          </Link>
+        }
+        actions={<ProjectStatusBadge status={project.status} />}
+      />
+
+      {/* Notifications */}
+      {notice && (
+        <div className="mb-4 flex items-center gap-2 rounded-xl border border-primary/20 bg-secondary/70 px-4 py-3 text-sm font-medium text-primary">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span className="flex-1">{notice}</span>
+          <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {actionError && (
+        <div className="mb-4 flex items-center gap-2 rounded-xl border border-destructive/25 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <X className="h-4 w-4 shrink-0" />
+          <span className="flex-1">{actionError}</span>
+          <button type="button" onClick={() => setActionError(null)} aria-label="Dismiss">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      <div className="space-y-6">
+        {/* Progress Card */}
+        <Card className="p-6">
+          <h3 className="mb-4 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+            Project Progress
+          </h3>
+          <ProjectProgress percentage={progress} />
+        </Card>
+
+        {/* Project Information */}
+        <Card className="p-6">
+          <h3 className="mb-4 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Details</h3>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {/* Created By */}
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <User className="h-4 w-4" />
+                <span>Created By</span>
+              </div>
+              <p className="text-sm font-medium">
+                {project.created_by.first_name} {project.created_by.last_name}
+              </p>
+            </div>
+
+            {/* Department */}
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Building2 className="h-4 w-4" />
+                <span>Department</span>
+              </div>
+              <p className="text-sm font-medium">{project.department?.name || "No department"}</p>
+            </div>
+
+            {/* Start Date */}
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Calendar className="h-4 w-4" />
+                <span>Start Date</span>
+              </div>
+              <p className="text-sm font-medium">{format(new Date(project.start_date), "MMM d, yyyy")}</p>
+            </div>
+
+            {/* End Date */}
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Calendar className="h-4 w-4" />
+                <span>End Date</span>
+              </div>
+              <p className="text-sm font-medium">
+                {project.end_date ? format(new Date(project.end_date), "MMM d, yyyy") : "Not set"}
+              </p>
+            </div>
+          </div>
+        </Card>
+
+        {/* Team Members - Admins can always manage */}
+        <TeamManagementPanel
+          project={project}
+          members={members}
+          currentUser={currentUser}
+          loading={membersLoading}
+          onAddMember={handleAddMember}
+          onRemoveMember={handleRemoveMember}
+        />
+
+        {/* Task Assignment Panel */}
+        <TaskAssignmentPanel
+          project={project}
+          members={members}
+          tasks={tasks}
+          currentUser={currentUser}
+          loading={tasksLoading}
+          onCreateTask={handleCreateTask}
+          onUpdateTask={handleUpdateTask}
+          onDeleteTask={handleDeleteTask}
+        />
+      </div>
+    </>
+  );
+}
+
+export default function AdminProjectDetailsPage({ params }: { params: Promise<{ id: string }> }) {
+  return (
+    <div className="p-4 sm:p-6 md:p-8">
+      <Suspense
+        fallback={
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          </div>
+        }
+      >
+        <ProjectDetailsWrapper params={params} />
+      </Suspense>
+    </div>
+  );
+}
+
+function ProjectDetailsWrapper({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  return <ProjectDetailsContent id={id} />;
+}

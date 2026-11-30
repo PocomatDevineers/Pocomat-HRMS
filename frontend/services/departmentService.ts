@@ -1,5 +1,6 @@
 // Calls the Django REST API for the department module.
 //creates connection between frontend and backend for department module
+import { mockDepartmentsPage } from '@/mocks/departmentMockApi'
 import type {
   AddMemberPayload,
   ArchiveDepartmentPayload,
@@ -16,6 +17,7 @@ import type {
 } from '@/types/department'
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000/api'
+const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK_API === 'true'
 
 // Helpers 
 
@@ -58,6 +60,8 @@ export async function getDepartments(
   token: string,
   filters: DepartmentFilterParams = {},
 ): Promise<PaginatedDepartments> {
+  if (USE_MOCK) return mockDepartmentsPage // must come before fetch
+
   const url = `${BASE_URL}/departments${buildQuery(filters as Record<string, unknown>)}`
   const res = await fetch(url, { headers: authHeaders(token) })
   return handleResponse<PaginatedDepartments>(res)

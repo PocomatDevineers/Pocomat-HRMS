@@ -16,6 +16,7 @@ import {
   mockAdmin,
   mockEmployee,
   mockProjects,
+  mockTasks,
   setMockReports,
 } from "@/mocks/dailyReportMockApi";
 import type {
@@ -118,6 +119,7 @@ function mapReport(raw: RawReport): DailyReport {
     project: raw.project
       ? { id: raw.project.id, name: raw.project.name, status: raw.project.status }
       : null,
+    task: null, // MOCK ONLY: backend doesn't support this yet
     status: raw.status,
     submittedAt: raw.submitted_at,
     reviewStatus: raw.review_status,
@@ -167,12 +169,14 @@ function filterMock(reports: DailyReport[], params: ReportListParams): DailyRepo
     if (params.dateTo && r.reportDate > params.dateTo) return false;
     if (params.person && r.author.id !== params.person) return false;
     if (params.project && r.project?.id !== params.project) return false;
+    if (params.task && r.task?.id !== params.task) return false; // MOCK ONLY
     if (!q) return true;
     return (
       r.content.toLowerCase().includes(q) ||
       r.author.fullName.toLowerCase().includes(q) ||
       r.author.employeeId.toLowerCase().includes(q) ||
-      (r.project?.name.toLowerCase().includes(q) ?? false)
+      (r.project?.name.toLowerCase().includes(q) ?? false) ||
+      (r.task?.title.toLowerCase().includes(q) ?? false)
     );
   });
 
@@ -265,6 +269,16 @@ export const dailyReportService = {
     return rows.map((p) => ({ id: p.id, name: p.name, status: p.status }));
   },
 
+  /** MOCK ONLY: Get tasks for dropdown (backend doesn't support tasks yet) */
+  async getTasks(projectId?: string): Promise<ReportOption[]> {
+    if (usingMock()) {
+      // In real implementation, this would filter tasks by project
+      return mockTasks;
+    }
+    // Backend doesn't support tasks yet
+    return [];
+  },
+
   async createReport(payload: CreateReportPayload, author = mockEmployee): Promise<DailyReport> {
     if (usingMock()) {
       const reports = getMockReports();
@@ -275,6 +289,7 @@ export const dailyReportService = {
         throw new ApiError(400, "Please describe your work before saving.");
       }
       const project = mockProjects.find((p) => p.id === payload.projectId) ?? null;
+      const task = mockTasks.find((t) => t.id === payload.taskId) ?? null; // MOCK ONLY
       const status = payload.status ?? "draft";
       const now = new Date().toISOString();
       const created: DailyReport = {
@@ -285,6 +300,9 @@ export const dailyReportService = {
         project: project
           ? { id: project.id, name: project.name, status: project.status ?? "active" }
           : null,
+        task: task
+          ? { id: task.id, title: task.name, status: task.status ?? "active" }
+          : null, // MOCK ONLY
         status,
         submittedAt: status === "submitted" ? now : null,
         reviewStatus: status === "submitted" ? "pending" : null,
@@ -305,6 +323,7 @@ export const dailyReportService = {
           report_date: payload.reportDate,
           content: payload.content,
           project_id: payload.projectId ?? null,
+          // Backend doesn't support task_id yet
           status: payload.status ?? "draft",
         },
       }),
@@ -321,12 +340,16 @@ export const dailyReportService = {
       }
       const current = reports[index];
       const project = mockProjects.find((p) => p.id === payload.projectId) ?? null;
+      const task = mockTasks.find((t) => t.id === payload.taskId) ?? null; // MOCK ONLY
       const updated = touch({
         ...current,
         content: payload.content?.trim() || current.content,
         project: project
           ? { id: project.id, name: project.name, status: project.status ?? "active" }
           : null,
+        task: task
+          ? { id: task.id, title: task.name, status: task.status ?? "active" }
+          : null, // MOCK ONLY
       });
       reports[index] = updated;
       setMockReports(reports);
@@ -339,6 +362,7 @@ export const dailyReportService = {
         body: {
           ...(payload.content !== undefined ? { content: payload.content } : {}),
           ...(payload.projectId !== undefined ? { project_id: payload.projectId } : {}),
+          // Backend doesn't support task_id yet
         },
       }),
     );

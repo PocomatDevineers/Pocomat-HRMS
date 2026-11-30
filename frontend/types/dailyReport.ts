@@ -20,6 +20,13 @@ export interface ReportProject {
   status: string;
 }
 
+/** MOCK ONLY: Task reference in reports (backend doesn't support this yet) */
+export interface ReportTask {
+  id: string;
+  title: string;
+  status: string;
+}
+
 export interface ReportReview {
   id: string;
   reportId: string;
@@ -36,6 +43,7 @@ export interface DailyReport {
   reportDate: string; // yyyy-MM-dd
   content: string;
   project: ReportProject | null;
+  task: ReportTask | null; // MOCK ONLY: backend doesn't support this
   status: ReportStatus;
   submittedAt: string | null;
   reviewStatus: ReviewStatus | null;
@@ -62,6 +70,7 @@ export interface ReportListParams {
   dateTo?: string;
   person?: string;
   project?: string;
+  task?: string; // MOCK ONLY: filter by task
   ordering?: string;
   search?: string; // client-side only
 }
@@ -70,12 +79,14 @@ export interface CreateReportPayload {
   reportDate: string;
   content: string;
   projectId?: string | null;
+  taskId?: string | null; // MOCK ONLY
   status?: ReportStatus;
 }
 
 export interface UpdateReportPayload {
   content?: string;
   projectId?: string | null;
+  taskId?: string | null; // MOCK ONLY
 }
 
 export interface CreateReviewPayload {

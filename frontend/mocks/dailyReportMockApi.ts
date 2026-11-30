@@ -67,12 +67,22 @@ const review = (
 const hrms = mockProjects[0];
 const portal = mockProjects[1];
 
+// MOCK ONLY: Task references for reports (backend doesn't support this yet)
+export const mockTasks: ReportOption[] = [
+  { id: "50000000-0000-0000-0000-000000000001", name: "Setup authentication flow", status: "completed" },
+  { id: "50000000-0000-0000-0000-000000000002", name: "Build daily reports UI", status: "in_progress" },
+  { id: "50000000-0000-0000-0000-000000000003", name: "Implement review system", status: "completed" },
+  { id: "50000000-0000-0000-0000-000000000004", name: "Create dashboard widgets", status: "in_progress" },
+  { id: "50000000-0000-0000-0000-000000000005", name: "Add date-range filters", status: "completed" },
+];
+
 function makeReport(
   id: string,
   author: ReportUser,
   offset: number,
   content: string,
   project: ReportOption | null,
+  task: ReportOption | null,
   status: DailyReport["status"],
   reviews: ReportReview[] = [],
 ): DailyReport {
@@ -88,6 +98,7 @@ function makeReport(
     reportDate: day(offset),
     content,
     project: project ? { id: project.id, name: project.name, status: project.status ?? "active" } : null,
+    task: task ? { id: task.id, title: task.name, status: task.status ?? "active" } : null,
     status,
     submittedAt: status === "submitted" ? at(offset, 10) : null,
     reviewStatus,
@@ -110,6 +121,7 @@ export const mockDailyReports: DailyReport[] = [
     0,
     "Finalized the daily reports API integration and polished the employee submission flow. Added status filters and reviewed edge cases for draft reports.",
     hrms,
+    mockTasks[1], // Build daily reports UI
     "submitted",
   ),
   makeReport(
@@ -118,6 +130,7 @@ export const mockDailyReports: DailyReport[] = [
     0,
     "Worked on the client portal dashboard widgets. Fixed the pagination offset issue and added empty states for the activity feed.",
     portal,
+    mockTasks[3], // Create dashboard widgets
     "submitted",
     [
       review(
@@ -136,6 +149,7 @@ export const mockDailyReports: DailyReport[] = [
     1,
     "Implemented review history timeline and connected the approve / needs-changes actions to the backend endpoint.",
     hrms,
+    mockTasks[2], // Implement review system
     "submitted",
     [
       review(
@@ -154,6 +168,7 @@ export const mockDailyReports: DailyReport[] = [
     1,
     "Reviewed team reports, updated the reporting guidelines and synced with the design team on the final dashboard layout.",
     hrms,
+    null,
     "submitted",
     [
       review(
@@ -172,6 +187,7 @@ export const mockDailyReports: DailyReport[] = [
     2,
     "Built the shared filter component and wired date-range filtering for the report history page.",
     portal,
+    mockTasks[4], // Add date-range filters
     "submitted",
     [
       review(
@@ -190,6 +206,7 @@ export const mockDailyReports: DailyReport[] = [
     3,
     "Prepared the database indexes for report queries and verified the migration on a fresh database.",
     hrms,
+    null,
     "submitted",
     [
       review(
@@ -208,6 +225,7 @@ export const mockDailyReports: DailyReport[] = [
     4,
     "Draft notes for the upcoming release checklist and QA scenarios.",
     null,
+    null,
     "draft",
   ),
   makeReport(
@@ -216,6 +234,7 @@ export const mockDailyReports: DailyReport[] = [
     5,
     "Attended the sprint planning session and estimated the remaining reporting module tasks.",
     hrms,
+    null,
     "submitted",
     [
       review(

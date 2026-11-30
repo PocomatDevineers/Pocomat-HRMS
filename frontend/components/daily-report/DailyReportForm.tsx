@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { CalendarDays, CircleAlert, FileText, FolderKanban, Send } from "lucide-react";
+import { useState, useEffect } from "react";
+import { CalendarDays, CircleAlert, FileText, FolderKanban, ListTodo, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,6 +18,7 @@ import type { CreateReportPayload, ReportOption } from "@/types/dailyReport";
 
 interface Props {
   projects: ReportOption[];
+  tasks: ReportOption[]; // MOCK ONLY: backend doesn't support tasks yet
   defaultValues?: Partial<CreateReportPayload>;
   onSubmit: (values: CreateReportPayload) => Promise<void>;
   onCancel?: () => void;
@@ -32,6 +33,7 @@ const MAX_LENGTH = 2000;
 /** Create / edit form for a daily report. */
 export function DailyReportForm({
   projects,
+  tasks,
   defaultValues,
   onSubmit,
   onCancel,
@@ -43,8 +45,16 @@ export function DailyReportForm({
   const [reportDate, setReportDate] = useState(defaultValues?.reportDate ?? toIsoDate(new Date()));
   const [content, setContent] = useState(defaultValues?.content ?? "");
   const [projectId, setProjectId] = useState(defaultValues?.projectId ?? "");
+  const [taskId, setTaskId] = useState(defaultValues?.taskId ?? ""); // MOCK ONLY
   const [status, setStatus] = useState<"draft" | "submitted">(defaultValues?.status ?? "draft");
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  // Reset task when project changes
+  useEffect(() => {
+    if (!projectId) {
+      setTaskId("");
+    }
+  }, [projectId]);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -65,6 +75,7 @@ export function DailyReportForm({
       reportDate,
       content: content.trim(),
       projectId: projectId || null,
+      taskId: taskId || null, // MOCK ONLY
       status,
     });
   }
@@ -126,6 +137,33 @@ export function DailyReportForm({
             </Select>
           </div>
           <p className="text-xs text-muted-foreground">Only projects you are an active member of.</p>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="report-task">Task (optional)</Label>
+          <div className="relative">
+            <ListTodo className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Select 
+              value={taskId || ""} 
+              onValueChange={(value) => setTaskId(value ?? "")}
+              disabled={!projectId}
+            >
+              <SelectTrigger id="report-task" className="h-11 pl-9 sm:h-10">
+                <SelectValue placeholder={projectId ? "No task" : "Select project first"} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="">No task</SelectItem>
+                {tasks.map((task) => (
+                  <SelectItem key={task.id} value={task.id}>
+                    {task.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {projectId ? "Link this report to a specific task." : "Select a project to see available tasks."}
+          </p>
         </div>
       </div>
 

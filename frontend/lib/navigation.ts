@@ -1,6 +1,7 @@
 import {
-  BarChart3, Building2, CalendarCheck, CalendarDays, ClipboardList, Clock,
-  FolderKanban, LayoutDashboard, User, Users, type LucideIcon,
+  BarChart3, Building2, CalendarCheck, CalendarDays, CheckSquare, ClipboardList, Clock,
+  FileText, FolderKanban, History, LayoutDashboard, Lightbulb, ShieldCheck, User, Users,
+  Settings, Shield, Download, type LucideIcon,
 } from "lucide-react";
 import { canUseApproverArea, isHrAdmin } from "@/lib/access";
 import type { SessionUser } from "@/types/auth";
@@ -62,10 +63,40 @@ export function buildNav(user: SessionUser): NavItem[] {
     { label: "My Projects", href: `${base}/projects`, icon: FolderKanban },
   );
 
+  // Employee-only features
+  if (!isAdmin) {
+    items.push(
+      { label: "My Tasks", href: "/employee/tasks", icon: CheckSquare },
+      {
+        label: "My Reports",
+        href: "/employee/reports",
+        icon: FileText,
+        children: [
+          { label: "All Reports", href: "/employee/reports" },
+          { label: "Work History", href: "/employee/work-history" },
+        ],
+      },
+      { label: "Proposals", href: "/employee/proposals", icon: Lightbulb },
+    );
+  }
+
+  // Admin/Manager features
+  if (canUseApproverArea(user)) {
+    items.push(
+      { label: "Team Reports", href: "/admin/team-reports", icon: ShieldCheck },
+      { label: "Proposals", href: "/admin/proposals", icon: Lightbulb },
+    );
+  }
+
+  // Admin-only features (Phase 4)
   if (isHrAdmin(user)) {
     items.push(
-      { label: "Users",   href: "/admin/users",   icon: Users },
-      { label: "Reports", href: "/admin/reports",  icon: BarChart3 },
+      { label: "Admin Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+      { label: "Users", href: "/admin/users", icon: Users },
+      { label: "Audit Log", href: "/admin/audit", icon: Shield },
+      { label: "Data Export", href: "/admin/exports", icon: Download },
+      { label: "Settings", href: "/admin/settings", icon: Settings },
+      { label: "Reports", href: "/admin/reports", icon: BarChart3 },
     );
   }
 

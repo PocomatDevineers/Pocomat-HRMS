@@ -7,6 +7,7 @@ import { Bell, LogOut, Menu } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { MockUserSwitcher } from "@/components/shared/MockUserSwitcher";
 import { cn } from "@/lib/utils";
 import type { NavItem } from "@/lib/navigation";
 import type { SessionUser } from "@/types/auth";
@@ -36,7 +37,7 @@ function SidebarNav({ items, onNavigate }: { items: NavItem[]; onNavigate?: () =
         if (item.disabled) {
           return (
             <span
-              key={item.label}
+              key={`${item.label}-${item.href}`}
               title="Owned by another module"
               className={cn(ROW, "cursor-not-allowed text-sidebar-foreground/40")}
             >
@@ -207,6 +208,9 @@ export function AppShell({
           {children}
         </main>
       </div>
+
+      {/* Mock User Switcher (dev only) */}
+      <MockUserSwitcher />
     </div>
   );
 }

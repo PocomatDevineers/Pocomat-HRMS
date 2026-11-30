@@ -7,6 +7,7 @@ import {
   Clock3,
   FileText,
   FolderKanban,
+  ListTodo,
   Pencil,
   Send,
   ShieldCheck,
@@ -100,6 +101,11 @@ export function DailyReportDetailDialog({
             <MetaRow icon={<FolderKanban className="h-4 w-4" />} label="Project">
               {report.project ? report.project.name : "No project linked"}
             </MetaRow>
+            {report.task && (
+              <MetaRow icon={<ListTodo className="h-4 w-4" />} label="Task">
+                {report.task.title}
+              </MetaRow>
+            )}
             <MetaRow icon={<Clock3 className="h-4 w-4" />} label="Last updated">
               {formatDate(report.updatedAt, "MMM d, yyyy · h:mm a")}
             </MetaRow>

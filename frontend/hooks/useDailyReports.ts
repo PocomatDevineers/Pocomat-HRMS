@@ -23,6 +23,7 @@ export function useDailyReports(
     dateTo,
     person,
     project,
+    task,
     ordering,
     search,
   } = params;
@@ -37,6 +38,7 @@ export function useDailyReports(
       dateTo,
       person,
       project,
+      task,
       ordering,
       search,
     };
@@ -53,6 +55,7 @@ export function useDailyReports(
     dateTo,
     person,
     project,
+    task,
     ordering,
     search,
     currentUserId,
@@ -69,4 +72,10 @@ export function useDailyReport(id: string) {
 export function useReportProjects() {
   const fetcher = useCallback(() => dailyReportService.getProjects(), []);
   return useAsync<Awaited<ReturnType<typeof dailyReportService.getProjects>>>(fetcher);
+}
+
+/** MOCK ONLY: Fetch tasks for dropdown (backend doesn't support tasks yet) */
+export function useReportTasks(projectId?: string) {
+  const fetcher = useCallback(() => dailyReportService.getTasks(projectId), [projectId]);
+  return useAsync<Awaited<ReturnType<typeof dailyReportService.getTasks>>>(fetcher);
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Eye, FolderKanban, Pencil, Send, ShieldCheck } from "lucide-react";
+import { CalendarDays, Eye, FolderKanban, ListTodo, Pencil, Send, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatDate } from "@/lib/dates";
@@ -124,12 +124,20 @@ export function DailyReportTable({
                   )}
                   <td className="max-w-70 px-4 py-3">
                     <p className="line-clamp-2 text-foreground">{report.content}</p>
-                    {report.project && (
-                      <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-                        <FolderKanban className="h-3 w-3" />
-                        {report.project.name}
-                      </span>
-                    )}
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      {report.project && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                          <FolderKanban className="h-3 w-3" />
+                          {report.project.name}
+                        </span>
+                      )}
+                      {report.task && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-primary">
+                          <ListTodo className="h-3 w-3" />
+                          {report.task.title}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="px-4 py-3">
                     <ReportStatusBadge status={report.status} />
@@ -183,6 +191,12 @@ export function DailyReportTable({
                   <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-[11px] font-medium text-muted-foreground">
                     <FolderKanban className="h-3 w-3" />
                     {report.project.name}
+                  </span>
+                )}
+                {report.task && (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-secondary px-2 py-1 text-[11px] font-medium text-primary">
+                    <ListTodo className="h-3 w-3" />
+                    {report.task.title}
                   </span>
                 )}
               </div>
