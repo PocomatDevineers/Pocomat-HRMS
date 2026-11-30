@@ -111,7 +111,7 @@ export default function EmployeeProfilePage() {
 
       {/* Top bar */}
       <header className="h-14 bg-card border-b border-border flex items-center justify-between px-6">
-        <span className="text-sm font-semibold text-foreground">My Profile</span>
+        <span className="text-xl font-bold text-foreground mx-auto">My Profile</span>
         <button
           onClick={handleLogout}
           className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
