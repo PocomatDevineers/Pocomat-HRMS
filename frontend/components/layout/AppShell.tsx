@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { Bell, LogOut, Menu } from "lucide-react";
 import { MockUserSwitcher } from "@/components/shared/MockUserSwitcher";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -141,14 +141,14 @@ function SidebarContent({
         <div className="text-xs text-sidebar-foreground/70">{ROLE_LABEL[user.role]}</div>
       </div>
 
-      <SidebarNav items={items} onNavigate={onNavigate} />
+      <Suspense fallback={<div className="flex-1" />}>
+        <SidebarNav items={items} onNavigate={onNavigate} />
+      </Suspense>
 
       <div className="border-t border-sidebar-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <button
           type="button"
-          onClick={() => {
-            /* TODO: wire to the real logout endpoint */
-          }}
+          onClick={() => {}}
           className={cn(ROW, IDLE, "w-full")}
         >
           <LogOut className="h-4 w-4" />
@@ -172,14 +172,12 @@ export function AppShell({
 
   return (
     <div className="min-h-dvh bg-background">
-      {/* Permanent sidebar only from lg (1024px) */}
       <aside className="fixed inset-y-0 left-0 hidden w-64 lg:block">
         <SidebarContent items={items} user={user} />
       </aside>
 
       <div className="lg:pl-64">
         <header className="sticky top-0 z-10 flex h-14 items-center gap-3 bg-background/90 px-4 pt-[env(safe-area-inset-top)] backdrop-blur lg:px-6">
-          {/* Phones and tablets: drawer */}
           <Button
             variant="ghost"
             size="icon"
@@ -207,7 +205,6 @@ export function AppShell({
         </main>
       </div>
 
-      {/* Mock User Switcher (dev only) */}
       <MockUserSwitcher />
     </div>
   );

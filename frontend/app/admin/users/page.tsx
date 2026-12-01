@@ -1,318 +1,309 @@
 ﻿"use client";
 
-import { useState } from "react";
-import { PageHeader } from "@/components/shared/pageHeader";
-import { UserFilters } from "@/components/users/UserFilters";
-import { UserTable } from "@/components/users/UserTable";
-import { UserForm } from "@/components/users/UserForm";
-import { UserDetailsDialog } from "@/components/users/UserDetailsDialog";
-import { EmptyState } from "@/components/shared/EmptyState";
-import { ErrorState } from "@/components/shared/ErrorState";
-import { Button } from "@/components/ui/button";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Search, Plus, Users, UserCheck, UserMinus, Building2 } from "lucide-react";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Card } from "@/components/ui/card";
-import { useUsers } from "@/hooks/useUsers";
-import { userService } from "@/services/userService";
-import { getCurrentUser } from "@/lib/auth";
-import type { User, UserRole, CreateUserPayload, UpdateUserPayload } from "@/types/user";
-import { UserPlus, Loader2, AlertCircle, CheckCircle2, X, Copy } from "lucide-react";
+  getEmployees,
+  getDepartments,
+  deactivateEmployee,
+  activateEmployee,
+} from "@/mocks/employeeMockApi";
+import type { Employee, Department } from "@/types/employee";
+import AddEmployeeModal from "@/components/employee/AddEmployeeModal";
+import EditEmployeeModal from "@/components/employee/EditEmployeeModal";
+import EmployeeDetail from "@/components/employee/EmployeeDetails";
+import { getAuth } from "@/lib/auth";
 
-// Simple toast alternative
-function showToast(message: string) {
-  alert(message);
+// ─── Stat Card ────────────────────────────────────────────────────────────────
+
+function StatCard({
+  label,
+  value,
+  sub,
+  icon: Icon,
+  color,
+}: {
+  label: string;
+  value: number;
+  sub?: string;
+  icon: React.ElementType;
+  color: string;
+}) {
+  return (
+    <div className="bg-card border-2 border-[#34B27B] rounded-xl p-4 flex items-center gap-4 shadow-sm hover:shadow-md transition-shadow">
+      <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${color}`}>
+        <Icon size={18} />
+      </div>
+      <div>
+        <p className="text-xs text-muted-foreground">{label}</p>
+        <p className="text-xl font-bold text-foreground">{value}</p>
+        {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
+      </div>
+    </div>
+  );
 }
 
-export default function UsersPage() {
-  const currentUser = getCurrentUser();
-  const toast = (config: { title: string; description: string; variant?: string }) => {
-    showToast(`${config.title}: ${config.description}`);
-  };
+// ─── Main Page ────────────────────────────────────────────────────────────────
 
-  // Filters
+export default function EmployeeDirectoryPage() {
+  const router = useRouter();
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
   const [search, setSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState<UserRole | "all">("all");
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [deptFilter, setDeptFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [loading, setLoading] = useState(true);
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [tempPassword, setTempPassword] = useState<string | null>(null);
+  const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
+  const [editEmployee, setEditEmployee] = useState<Employee | null>(null);
+  const [confirmDeactivate, setConfirmDeactivate] = useState<Employee | null>(null);
+  const [actionLoading, setActionLoading] = useState(false);
 
-  // Fetch users
-  const { data: usersData, loading, error, reload } = useUsers({
-    search: search || undefined,
-    role: roleFilter !== "all" ? roleFilter : undefined,
-    is_active: statusFilter === "all" ? undefined : statusFilter === "active",
+  useEffect(() => {
+    async function load() {
+      const auth = getAuth();
+      if (!auth) {
+        router.push("/login");
+        return;
+      }
+      if (auth.role !== "admin") {
+        router.push("/employee/profile");
+        return;
+      }
+      const [empData, deptData] = await Promise.all([
+        getEmployees(),
+        getDepartments(),
+      ]);
+      setEmployees(empData.results);
+      setDepartments(deptData);
+      setLoading(false);
+    }
+    load();
+  }, [router]);
+
+  const filtered = employees.filter((emp) => {
+    const fullName = `${emp.profile?.first_name ?? ""} ${emp.profile?.last_name ?? ""}`.toLowerCase();
+    const matchesSearch =
+      fullName.includes(search.toLowerCase()) ||
+      emp.employee_id.toLowerCase().includes(search.toLowerCase()) ||
+      emp.email.toLowerCase().includes(search.toLowerCase()) ||
+      (emp.profile?.designation?.toLowerCase().includes(search.toLowerCase()) ?? false);
+
+    const matchesDept =
+      deptFilter === "all" ||
+      emp.departments.some((d) => d.department_name === deptFilter && d.end_date === null);
+
+    const matchesStatus =
+      statusFilter === "all" ||
+      (statusFilter === "active" && emp.is_active) ||
+      (statusFilter === "inactive" && !emp.is_active);
+
+    return matchesSearch && matchesDept && matchesStatus;
   });
 
-  // Dialogs
-  const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  const [editDialogOpen, setEditDialogOpen] = useState(false);
-  const [detailsDialogOpen, setDetailsDialogOpen] = useState(false);
-  const [selectedUser, setSelectedUser] = useState<User | null>(null);
-  const [tempPassword, setTempPassword] = useState<string | null>(null);
+  const totalEmployees = employees.length;
+  const activeEmployees = employees.filter((e) => e.is_active).length;
+  const inactiveEmployees = employees.filter((e) => !e.is_active).length;
+  const totalDepartments = departments.length;
 
-  // Notifications
-  const [notice, setNotice] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-
-  const users = usersData?.results || [];
-
-  async function handleCreateUser(payload: CreateUserPayload | UpdateUserPayload) {
-    setActionError(null);
-    try {
-      const response = await userService.createUser(payload as CreateUserPayload);
-      setTempPassword(response.temporary_password);
-      setNotice(
-        `User created successfully! Employee ID: ${response.user.employee_id}`
-      );
-      reload();
-      setCreateDialogOpen(false);
-    } catch (err: any) {
-      setActionError(err?.message || "Failed to create user");
-      throw err;
-    }
+  async function handleDeactivate(employee: Employee) {
+    setActionLoading(true);
+    await deactivateEmployee(employee.id);
+    setEmployees((prev) =>
+      prev.map((e) => (e.id === employee.id ? { ...e, is_active: false } : e))
+    );
+    setConfirmDeactivate(null);
+    setActionLoading(false);
   }
 
-  async function handleUpdateUser(payload: CreateUserPayload | UpdateUserPayload) {
-    if (!selectedUser) return;
-    setActionError(null);
-    try {
-      await userService.updateUser(selectedUser.id, payload as UpdateUserPayload);
-      setNotice("User updated successfully!");
-      reload();
-      setEditDialogOpen(false);
-      setSelectedUser(null);
-    } catch (err: any) {
-      setActionError(err?.message || "Failed to update user");
-      throw err;
-    }
+  async function handleActivate(employee: Employee) {
+    setActionLoading(true);
+    await activateEmployee(employee.id);
+    setEmployees((prev) =>
+      prev.map((e) => (e.id === employee.id ? { ...e, is_active: true } : e))
+    );
+    setActionLoading(false);
   }
 
-  async function handleActivateUser(user: User) {
-    setActionError(null);
-    try {
-      await userService.activateUser(user.id, { reason: "Activated by admin" });
-      setNotice(`${user.first_name} ${user.last_name} has been activated`);
-      reload();
-    } catch (err: any) {
-      setActionError(err?.message || "Failed to activate user");
-    }
-  }
-
-  async function handleDeactivateUser(user: User) {
-    if (!confirm(`Are you sure you want to deactivate ${user.first_name} ${user.last_name}?`)) {
-      return;
-    }
-    setActionError(null);
-    try {
-      await userService.deactivateUser(user.id, { reason: "Deactivated by admin" });
-      setNotice(`${user.first_name} ${user.last_name} has been deactivated`);
-      reload();
-    } catch (err: any) {
-      setActionError(err?.message || "Failed to deactivate user");
-    }
-  }
-
-  async function handleResetPassword(user: User) {
-    if (
-      !confirm(
-        `Reset password for ${user.first_name} ${user.last_name}? They will be forced to change it on next login.`
-      )
-    ) {
-      return;
-    }
-    setActionError(null);
-    try {
-      const response = await userService.resetPassword(user.id, {
-        reason: "Password reset by admin",
-      });
-      setTempPassword(response.temporary_password);
-      setNotice(`Password reset for ${user.first_name} ${user.last_name}`);
-      reload();
-    } catch (err: any) {
-      setActionError(err?.message || "Failed to reset password");
-    }
-  }
-
-  function copyTempPassword() {
-    if (tempPassword) {
-      navigator.clipboard.writeText(tempPassword);
-      toast({
-        title: "Copied!",
-        description: "Temporary password copied to clipboard",
-      });
-    }
-  }
-
-  if (error) {
+  if (loading) {
     return (
-      <>
-        <PageHeader title="User Management" description="Manage system users and permissions" />
-        <ErrorState error={error} message="Failed to load users" />
-        <div className="mt-4 flex justify-center">
-          <Button onClick={reload}>Retry</Button>
-        </div>
-      </>
+      <div className="flex items-center justify-center h-64 text-muted-foreground text-sm">
+        Loading employees...
+      </div>
     );
   }
 
   return (
-    <>
-      <PageHeader
-        title="User Management"
-        description="Manage system users, roles, and permissions"
-        actions={
-          <Button onClick={() => setCreateDialogOpen(true)}>
-            <UserPlus className="mr-2 h-4 w-4" />
-            Create User
-          </Button>
-        }
-      />
+    <div className="max-w-6xl mx-auto py-8 px-4 space-y-6">
 
-      {/* Notifications */}
-      {notice && (
-        <div className="mb-4 flex items-center gap-2 rounded-xl border border-primary/20 bg-secondary/70 px-4 py-3 text-sm font-medium text-primary">
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
-          <span className="flex-1">{notice}</span>
-          <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
-
-      {actionError && (
-        <div className="mb-4 flex items-center gap-2 rounded-xl border border-destructive/25 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span className="flex-1">{actionError}</span>
-          <button type="button" onClick={() => setActionError(null)} aria-label="Dismiss">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
-
-      {/* Temporary Password Alert */}
-      {tempPassword && (
-        <div className="mb-4 rounded-xl border border-orange-200 bg-orange-50 p-4 dark:border-orange-900 dark:bg-orange-950">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex-1">
-              <h4 className="font-semibold text-orange-900 dark:text-orange-100">
-                Temporary Password Generated
-              </h4>
-              <p className="mt-1 text-sm text-orange-700 dark:text-orange-300">
-                Share this password securely with the user. They will be required to change it on first login.
-              </p>
-              <div className="mt-3 flex items-center gap-2">
-                <code className="rounded bg-orange-100 px-3 py-2 font-mono text-sm text-orange-900 dark:bg-orange-900 dark:text-orange-100">
-                  {tempPassword}
-                </code>
-                <Button size="sm" variant="outline" onClick={copyTempPassword}>
-                  <Copy className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setTempPassword(null)}
-              className="text-orange-700 hover:text-orange-900 dark:text-orange-300 dark:hover:text-orange-100"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      <div className="space-y-4">
-        {/* Filters */}
-        <UserFilters
-          search={search}
-          role={roleFilter}
-          status={statusFilter}
-          onSearchChange={setSearch}
-          onRoleChange={setRoleFilter}
-          onStatusChange={setStatusFilter}
-        />
-
-        {/* Users Table */}
-        {loading ? (
-          <div className="flex h-96 items-center justify-center">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          </div>
-        ) : users.length === 0 ? (
-          <Card className="p-12">
-            <EmptyState
-              message="No users found"
-              description="Try adjusting your filters or create a new user"
-            />
-          </Card>
-        ) : (
-          <Card className="overflow-hidden">
-            <UserTable
-              users={users}
-              currentUserId={currentUser.id}
-              onView={(user) => {
-                setSelectedUser(user);
-                setDetailsDialogOpen(true);
-              }}
-              onEdit={(user) => {
-                setSelectedUser(user);
-                setEditDialogOpen(true);
-              }}
-              onActivate={handleActivateUser}
-              onDeactivate={handleDeactivateUser}
-              onResetPassword={handleResetPassword}
-            />
-          </Card>
-        )}
+      {/* Page header */}
+      <div>
+        <h1 className="text-2xl font-bold text-foreground">Employee Directory</h1>
       </div>
 
-      {/* Create User Dialog */}
-      <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Create New User</DialogTitle>
-            <DialogDescription>
-              Add a new user to the system. A temporary password will be generated and must be shared
-              securely.
-            </DialogDescription>
-          </DialogHeader>
-          <UserForm
-            onSubmit={handleCreateUser}
-            onCancel={() => setCreateDialogOpen(false)}
-            submitLabel="Create User"
-          />
-        </DialogContent>
-      </Dialog>
+      {/* Stat cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard label="Total Employees" value={totalEmployees} icon={Users} color="bg-blue-100 text-blue-600" />
+        <StatCard label="Active Employees" value={activeEmployees} sub={`${Math.round((activeEmployees / totalEmployees) * 100)}% of total`} icon={UserCheck} color="bg-emerald-100 text-emerald-600" />
+        <StatCard label="Inactive" value={inactiveEmployees} icon={UserMinus} color="bg-orange-100 text-orange-600" />
+        <StatCard label="Departments" value={totalDepartments} sub="Distinct departments" icon={Building2} color="bg-purple-100 text-purple-600" />
+      </div>
 
-      {/* Edit User Dialog */}
-      <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Edit User</DialogTitle>
-            <DialogDescription>Update user information and permissions</DialogDescription>
-          </DialogHeader>
-          <UserForm
-            user={selectedUser || undefined}
-            onSubmit={handleUpdateUser}
-            onCancel={() => {
-              setEditDialogOpen(false);
-              setSelectedUser(null);
-            }}
-            submitLabel="Save Changes"
+      {/* Search + filters + add button */}
+      <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
+        <div className="relative flex-1 max-w-sm">
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <input
+            type="text"
+            placeholder="Search by name, ID, position or email..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full pl-9 pr-4 py-2 text-sm border border-border rounded-lg bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           />
-        </DialogContent>
-      </Dialog>
+        </div>
+        <select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="text-sm border border-border rounded-lg px-3 py-2 bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring">
+          <option value="all">All Departments</option>
+          {departments.map((d) => (<option key={d.id} value={d.name}>{d.name}</option>))}
+        </select>
+        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="text-sm border border-border rounded-lg px-3 py-2 bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring">
+          <option value="all">All Status</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </select>
+        <button onClick={() => setAddModalOpen(true)} className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground text-sm font-medium rounded-lg hover:bg-primary/90 transition-colors ml-auto">
+          <Plus size={15} />
+          Add Employee
+        </button>
+      </div>
 
-      {/* User Details Dialog */}
-      <UserDetailsDialog
-        user={selectedUser}
-        open={detailsDialogOpen}
-        onClose={() => {
-          setDetailsDialogOpen(false);
-          setSelectedUser(null);
-        }}
-      />
-    </>
+      {/* Employee table */}
+      <div className="bg-card border border-border rounded-xl overflow-hidden">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-border bg-muted/50">
+              <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Employee</th>
+              <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Employee ID</th>
+              <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide hidden md:table-cell">Department</th>
+              <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide hidden lg:table-cell">Position</th>
+              <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Status</th>
+              <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide hidden lg:table-cell">Join Date</th>
+              <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.length === 0 ? (
+              <tr><td colSpan={7} className="text-center py-16 text-muted-foreground">No employees found.</td></tr>
+            ) : (
+              filtered.map((emp) => (
+                <EmployeeRow
+                  key={emp.id}
+                  employee={emp}
+                  onSelect={() => setSelectedEmployee(emp)}
+                  onEdit={() => setEditEmployee(emp)}
+                  onDeactivate={() => setConfirmDeactivate(emp)}
+                  onActivate={() => handleActivate(emp)}
+                />
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Temp password notification */}
+      {tempPassword && (
+        <div className="fixed bottom-6 right-6 bg-card border border-border rounded-xl shadow-lg p-4 max-w-sm z-50">
+          <p className="text-sm font-semibold text-foreground mb-1">Employee Created ✓</p>
+          <p className="text-xs text-muted-foreground mb-2">Share this temporary password with the employee. It will only be shown once.</p>
+          <div className="flex items-center justify-between gap-2 bg-muted rounded-lg px-3 py-2">
+            <code className="text-sm font-mono text-foreground">{tempPassword}</code>
+            <button onClick={() => setTempPassword(null)} className="text-xs text-muted-foreground hover:text-foreground">Dismiss</button>
+          </div>
+        </div>
+      )}
+
+      <AddEmployeeModal open={addModalOpen} onClose={() => setAddModalOpen(false)} onSuccess={(pwd) => { setTempPassword(pwd); getEmployees().then((data) => setEmployees(data.results)); }} />
+
+      <EditEmployeeModal employee={editEmployee} open={editEmployee !== null} onClose={() => setEditEmployee(null)} onSuccess={(updated) => { setEmployees((prev) => prev.map((e) => (e.id === updated.id ? updated : e))); setEditEmployee(null); }} />
+
+      {confirmDeactivate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20">
+          <div className="bg-card border border-border rounded-xl shadow-xl p-6 max-w-sm w-full mx-4">
+            <h3 className="text-sm font-semibold text-foreground mb-2">Deactivate Employee</h3>
+            <p className="text-sm text-muted-foreground mb-4">
+              Are you sure you want to deactivate{" "}
+              <span className="font-medium text-foreground">{confirmDeactivate.profile?.first_name} {confirmDeactivate.profile?.last_name}</span>?
+              They will lose access to the system.
+            </p>
+            <div className="flex gap-3 justify-end">
+              <button onClick={() => setConfirmDeactivate(null)} className="px-4 py-2 text-sm font-medium text-muted-foreground border border-border rounded-lg hover:bg-muted transition-colors">Cancel</button>
+              <button onClick={() => handleDeactivate(confirmDeactivate)} disabled={actionLoading} className="px-4 py-2 text-sm font-medium bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors disabled:opacity-50">
+                {actionLoading ? "Deactivating..." : "Yes, Deactivate"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <EmployeeDetail employee={selectedEmployee} open={selectedEmployee !== null} onClose={() => setSelectedEmployee(null)} />
+
+    </div>
+  );
+}
+
+// ─── Employee Row ─────────────────────────────────────────────────────────────
+
+function EmployeeRow({ employee, onSelect, onEdit, onDeactivate, onActivate }: {
+  employee: Employee;
+  onSelect: () => void;
+  onEdit: () => void;
+  onDeactivate: () => void;
+  onActivate: () => void;
+}) {
+  const firstName = employee.profile?.first_name ?? "";
+  const lastName = employee.profile?.last_name ?? "";
+  const initials = `${firstName[0] ?? ""}${lastName[0] ?? ""}`.toUpperCase();
+  const department = employee.departments.find((d) => d.end_date === null);
+  const joinDate = employee.profile?.join_date
+    ? new Date(employee.profile.join_date).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })
+    : "—";
+
+  return (
+    <tr onClick={onSelect} className="border-b border-border last:border-0 hover:bg-muted/30 transition-colors cursor-pointer">
+      <td className="px-4 py-3">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground text-xs font-semibold shrink-0">{initials}</div>
+          <div>
+            <p className="font-medium text-foreground">{firstName} {lastName}</p>
+            <p className="text-xs text-muted-foreground">{employee.email}</p>
+          </div>
+        </div>
+      </td>
+      <td className="px-4 py-3 text-muted-foreground font-mono text-xs">{employee.employee_id}</td>
+      <td className="px-4 py-3 hidden md:table-cell">
+        {department ? (
+          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-secondary text-secondary-foreground">{department.department_name}</span>
+        ) : <span className="text-muted-foreground text-xs">—</span>}
+      </td>
+      <td className="px-4 py-3 text-muted-foreground hidden lg:table-cell text-xs">{employee.profile?.designation || "—"}</td>
+      <td className="px-4 py-3">
+        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${employee.is_active ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-600"}`}>
+          {employee.is_active ? "Active" : "Inactive"}
+        </span>
+      </td>
+      <td className="px-4 py-3 text-muted-foreground hidden lg:table-cell text-xs">{joinDate}</td>
+      <td className="px-4 py-3">
+        <div className="flex items-center gap-2">
+          <button onClick={(e) => { e.stopPropagation(); onSelect(); }} className="text-xs text-muted-foreground hover:text-primary transition-colors px-2 py-1 rounded border border-border hover:border-primary">View</button>
+          <button onClick={(e) => { e.stopPropagation(); onEdit(); }} className="text-xs text-muted-foreground hover:text-primary transition-colors px-2 py-1 rounded border border-border hover:border-primary">Edit</button>
+          {employee.is_active ? (
+            <button onClick={(e) => { e.stopPropagation(); onDeactivate(); }} className="text-xs text-red-500 hover:text-red-600 transition-colors px-2 py-1 rounded border border-red-200 hover:border-red-400">Deactivate</button>
+          ) : (
+            <button onClick={(e) => { e.stopPropagation(); onActivate(); }} className="text-xs text-emerald-600 hover:text-emerald-700 transition-colors px-2 py-1 rounded border border-emerald-200 hover:border-emerald-400">Activate</button>
+          )}
+        </div>
+      </td>
+    </tr>
   );
 }
