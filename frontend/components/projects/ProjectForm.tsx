@@ -13,7 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { getDepartments } from "@/services/departmentService";
+import { departmentService } from "@/services/departmentService";
 import type { Department } from "@/types/department";
 import type {
   CreateProjectPayload,
@@ -55,10 +55,10 @@ export function ProjectForm({ project, onSubmit, onCancel, submitLabel = "Create
   useEffect(() => {
     async function loadDepartments() {
       try {
-        // TODO: pass the real auth token once authentication is connected
-        const data = await getDepartments("", {});
+        const data = await departmentService.getDepartments();
         setDepartments(data.results.filter((d) => d.is_active));
-      } catch {
+      } catch (err) {
+        console.error("Failed to load departments:", err);
         setDepartmentError(true);
       } finally {
         setLoadingDepartments(false);

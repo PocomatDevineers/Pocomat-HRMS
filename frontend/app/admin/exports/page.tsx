@@ -1,37 +1,44 @@
 "use client";
 
 import { useState } from "react";
+import { Briefcase, Building2, Calendar, Download, FileText, Loader2, Users } from "lucide-react";
 import { PageHeader } from "@/components/shared/pageHeader";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { downloadCSV, formatDateForExport } from "@/lib/exportUtils";
-import { userService } from "@/services/userService";
-import { getDepartments } from "@/services/departmentService";
-import { projectService } from "@/services/projectService";
+import { departmentService } from "@/services/departmentService";
 import { leaveService } from "@/services/leaveService";
-import { Download, FileText, Users, Building2, Briefcase, Calendar, Loader2 } from "lucide-react";
+import { projectService } from "@/services/projectService";
+import { userService } from "@/services/userService";
 
-// Simple toast alternative
-function showToast(message: string) {
-  alert(message);
-}
+const today = () => new Date().toISOString().split("T")[0];
 
 export default function ExportsPage() {
-  const toast = (config: { title: string; description: string; variant?: string }) => {
-    showToast(`${config.title}: ${config.description}`);
-  };
   const [exporting, setExporting] = useState<string | null>(null);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
-  async function exportUsers() {
+  // Shared loading and error handling for every export
+  async function runExport(id: string, label: string, task: () => Promise<number>) {
     try {
-      setExporting("users");
+      setExporting(id);
+      const count = await task();
+      alert(`Export Complete: Exported ${count} ${label} to CSV`);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : `Failed to export ${label}`;
+      alert(`Export Failed: ${message}`);
+    } finally {
+      setExporting(null);
+    }
+  }
+
+  const exportUsers = () =>
+    runExport("users", "users", async () => {
       const data = await userService.getUsers({ page_size: 1000 });
-      
-      const exportData = data.results.map((user) => ({
+
+      const rows = data.results.map((user) => ({
         employee_id: user.employee_id,
         email: user.email,
         first_name: user.first_name,
@@ -44,46 +51,26 @@ export default function ExportsPage() {
         departments: user.departments.map((d) => d.name).join("; "),
       }));
 
-      downloadCSV(
-        `users_export_${new Date().toISOString().split("T")[0]}.csv`,
-        exportData,
-        [
-          "employee_id",
-          "email",
-          "first_name",
-          "last_name",
-          "role",
-          "designation",
-          "phone",
-          "join_date",
-          "is_active",
-          "departments",
-        ]
-      );
+      downloadCSV(`users_export_${today()}.csv`, rows, [
+        "employee_id",
+        "email",
+        "first_name",
+        "last_name",
+        "role",
+        "designation",
+        "phone",
+        "join_date",
+        "is_active",
+        "departments",
+      ]);
+      return rows.length;
+    });
 
-      toast({
-        title: "Export Complete",
-        description: `Exported ${data.results.length} users to CSV`,
-      });
-    } catch (err: any) {
-      toast({
-        title: "Export Failed",
-        description: err?.message || "Failed to export users",
-        variant: "destructive",
-      });
-    } finally {
-      setExporting(null);
-    }
-  }
+  const exportDepartments = () =>
+    runExport("departments", "departments", async () => {
+      const data = await departmentService.getDepartments();
 
-  async function exportDepartments() {
-    try {
-      setExporting("departments");
-      // Note: getDepartments requires token, using placeholder for now
-      // In real app, would get token from auth context
-      const data = await getDepartments("", {});
-
-      const exportData = data.results.map((dept) => ({
+      const rows = data.results.map((dept) => ({
         name: dept.name,
         code: dept.code,
         description: dept.description || "",
@@ -92,33 +79,22 @@ export default function ExportsPage() {
         created_at: formatDateForExport(dept.created_at),
       }));
 
-      downloadCSV(
-        `departments_export_${new Date().toISOString().split("T")[0]}.csv`,
-        exportData,
-        ["name", "code", "description", "active_member_count", "is_active", "created_at"]
-      );
+      downloadCSV(`departments_export_${today()}.csv`, rows, [
+        "name",
+        "code",
+        "description",
+        "active_member_count",
+        "is_active",
+        "created_at",
+      ]);
+      return rows.length;
+    });
 
-      toast({
-        title: "Export Complete",
-        description: `Exported ${data.results.length} departments to CSV`,
-      });
-    } catch (err: any) {
-      toast({
-        title: "Export Failed",
-        description: err?.message || "Failed to export departments",
-        variant: "destructive",
-      });
-    } finally {
-      setExporting(null);
-    }
-  }
-
-  async function exportProjects() {
-    try {
-      setExporting("projects");
+  const exportProjects = () =>
+    runExport("projects", "projects", async () => {
       const data = await projectService.getProjects({ page_size: 1000 });
 
-      const exportData = data.results.map((project) => ({
+      const rows = data.results.map((project) => ({
         name: project.name,
         description: project.description || "",
         status: project.status,
@@ -130,93 +106,60 @@ export default function ExportsPage() {
         created_at: formatDateForExport(project.created_at),
       }));
 
-      downloadCSV(
-        `projects_export_${new Date().toISOString().split("T")[0]}.csv`,
-        exportData,
-        [
-          "name",
-          "description",
-          "status",
-          "department",
-          "created_by",
-          "active_members",
-          "start_date",
-          "end_date",
-          "created_at",
-        ]
-      );
+      downloadCSV(`projects_export_${today()}.csv`, rows, [
+        "name",
+        "description",
+        "status",
+        "department",
+        "created_by",
+        "active_members",
+        "start_date",
+        "end_date",
+        "created_at",
+      ]);
+      return rows.length;
+    });
 
-      toast({
-        title: "Export Complete",
-        description: `Exported ${data.results.length} projects to CSV`,
-      });
-    } catch (err: any) {
-      toast({
-        title: "Export Failed",
-        description: err?.message || "Failed to export projects",
-        variant: "destructive",
-      });
-    } finally {
-      setExporting(null);
-    }
-  }
-
-  async function exportLeaveRequests() {
-    try {
-      setExporting("leave");
+  const exportLeaveRequests = () =>
+    runExport("leave", "leave requests", async () => {
       const data = await leaveService.getTeamRequests({
         from: dateFrom || undefined,
         to: dateTo || undefined,
+        pageSize: 1000,
       });
 
-      const exportData = data.results.map((request: any) => ({
-        employee: `${request.user.firstName} ${request.user.lastName}`,
-        employee_id: request.user.employeeId,
-        leave_type: request.leaveType.name,
-        start_date: formatDateForExport(request.startDate),
-        end_date: formatDateForExport(request.endDate),
-        total_days: request.totalDays,
-        status: request.status,
-        reason: request.reason || "",
-        reviewed_by: request.reviewedBy
-          ? `${request.reviewedBy.firstName} ${request.reviewedBy.lastName}`
-          : "",
-        review_comment: request.reviewComment || "",
-        created_at: formatDateForExport(request.createdAt),
-      }));
-
-      downloadCSV(
-        `leave_requests_export_${new Date().toISOString().split("T")[0]}.csv`,
-        exportData,
-        [
-          "employee",
-          "employee_id",
-          "leave_type",
-          "start_date",
-          "end_date",
-          "total_days",
-          "status",
-          "reason",
-          "reviewed_by",
-          "review_comment",
-          "created_at",
-        ]
-      );
-
-      toast({
-        title: "Export Complete",
-        description: `Exported ${data.results.length} leave requests to CSV`,
+      const rows = data.results.map((request) => {
+        const decision = request.decisions[0]; // newest first
+        return {
+          employee: request.requester.fullName,
+          employee_id: request.requester.employeeId,
+          leave_type: request.leaveType.name,
+          start_date: formatDateForExport(request.startDate),
+          end_date: formatDateForExport(request.endDate),
+          total_days: request.daysCount,
+          status: request.status,
+          reason: request.reason || "",
+          reviewed_by: decision?.decider.fullName ?? "",
+          review_comment: decision?.comment ?? "",
+          created_at: formatDateForExport(request.createdAt),
+        };
       });
-    } catch (err: any) {
-      toast({
-        title: "Export Failed",
-        description: err?.message || "Failed to export leave requests",
-        variant: "destructive",
-      });
-    } finally {
-      setExporting(null);
-    }
-  }
+
+      downloadCSV(`leave_requests_export_${today()}.csv`, rows, [
+        "employee",
+        "employee_id",
+        "leave_type",
+        "start_date",
+        "end_date",
+        "total_days",
+        "status",
+        "reason",
+        "reviewed_by",
+        "review_comment",
+        "created_at",
+      ]);
+      return rows.length;
+    });
 
   const exportOptions = [
     {
@@ -260,7 +203,6 @@ export default function ExportsPage() {
         description="Export system data to CSV format for reporting and analysis"
       />
 
-      {/* Info Notice */}
       <div className="mb-6 rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-900 dark:bg-blue-950">
         <p className="text-sm text-blue-700 dark:text-blue-300">
           <strong>Note:</strong> Exports are generated client-side from current API data. Large
@@ -269,7 +211,6 @@ export default function ExportsPage() {
         </p>
       </div>
 
-      {/* Date Range Filter (for applicable exports) */}
       <Card className="mb-6 p-4">
         <h3 className="mb-3 font-semibold">Date Range Filter (for Leave Requests)</h3>
         <div className="grid gap-4 md:grid-cols-2">
@@ -289,7 +230,6 @@ export default function ExportsPage() {
         </div>
       </Card>
 
-      {/* Export Options */}
       <div className="grid gap-4 md:grid-cols-2">
         {exportOptions.map((option) => {
           const Icon = option.icon;
@@ -297,15 +237,13 @@ export default function ExportsPage() {
 
           return (
             <Card key={option.id} className="p-6">
-              <div className="mb-4 flex items-start justify-between">
-                <div className="flex items-start gap-3">
-                  <div className="rounded-lg bg-primary/10 p-2">
-                    <Icon className="h-6 w-6 text-primary" />
-                  </div>
-                  <div>
-                    <h3 className="font-semibold">{option.title}</h3>
-                    <p className="mt-1 text-sm text-muted-foreground">{option.description}</p>
-                  </div>
+              <div className="mb-4 flex items-start gap-3">
+                <div className="rounded-lg bg-primary/10 p-2">
+                  <Icon className="h-6 w-6 text-primary" />
+                </div>
+                <div>
+                  <h3 className="font-semibold">{option.title}</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">{option.description}</p>
                 </div>
               </div>
 
@@ -342,7 +280,6 @@ export default function ExportsPage() {
         })}
       </div>
 
-      {/* Export Format Info */}
       <Card className="mt-6 p-4">
         <div className="flex items-start gap-3">
           <FileText className="mt-0.5 h-5 w-5 text-muted-foreground" />

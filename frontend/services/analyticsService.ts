@@ -1,18 +1,21 @@
 // Analytics calculation service
 // Aggregates data from various backend APIs to generate system-wide metrics
 
-import { userService } from "./userService";
-import { getDepartments } from "./departmentService";
-import { projectService } from "./projectService";
+import { endOfMonth, format, startOfMonth, subMonths } from "date-fns";
+import { departmentService } from "@/services/departmentService";
 import { leaveService } from "@/services/leaveService";
 import type {
-  SystemMetrics,
   DepartmentAnalytics,
-  ProjectStatusBreakdown,
   LeaveUtilization,
+  ProjectStatusBreakdown,
+  SystemMetrics,
   TrendData,
 } from "@/types/analytics";
-import { startOfMonth, endOfMonth, format, subMonths } from "date-fns";
+import { projectService } from "./projectService";
+import { userService } from "./userService";
+
+// Ask for a large page so totals are not limited to the first few rows
+const LARGE_PAGE = 1000;
 
 export const analyticsService = {
   /**
@@ -21,14 +24,12 @@ export const analyticsService = {
   async getSystemMetrics(): Promise<SystemMetrics> {
     try {
       // Fetch all required data in parallel
-      const [users, departmentsData, projects, leaveRequests] = await Promise.all([
+      const [users, departments, projects, leaveRequests] = await Promise.all([
         userService.getUsers({}),
-        getDepartments("", {}), // Note: requires token in real app
+        departmentService.getDepartments(),
         projectService.getProjects({}),
         leaveService.getTeamRequests({ status: "PENDING" }),
       ]);
-      
-      const departments = departmentsData;
 
       return {
         totalEmployees: users.count,
@@ -51,31 +52,25 @@ export const analyticsService = {
    */
   async getDepartmentAnalytics(): Promise<DepartmentAnalytics[]> {
     try {
-      const [departmentsData, projects, leaveRequests] = await Promise.all([
-        getDepartments("", {}), // Note: requires token in real app
+      const [departments, projects, leaveRequests] = await Promise.all([
+        departmentService.getDepartments(),
         projectService.getProjects({}),
-        leaveService.getTeamRequests({}),
+        leaveService.getTeamRequests({ pageSize: LARGE_PAGE }),
       ]);
-      
-      const departments = departmentsData;
 
-      return departments.results.map((dept) => {
-        const deptProjects = projects.results.filter(
-          (p) => p.department?.id === dept.id && p.status === "active"
-        );
-        const deptLeaveRequests = leaveRequests.results.filter(
-          (lr) => lr.status === "PENDING"
-        );
+      // TODO: leave requests carry no department, so this is the company-wide count
+      const pendingLeave = leaveRequests.results.filter((r) => r.status === "PENDING").length;
 
-        return {
-          departmentId: dept.id,
-          departmentName: dept.name,
-          memberCount: dept.active_member_count,
-          activeProjects: deptProjects.length,
-          pendingLeaveRequests: deptLeaveRequests.length,
-          leaveUtilizationRate: 0, // Would require balance data
-        };
-      });
+      return departments.results.map((dept) => ({
+        departmentId: dept.id,
+        departmentName: dept.name,
+        memberCount: dept.active_member_count,
+        activeProjects: projects.results.filter(
+          (p) => p.department?.id === dept.id && p.status === "active",
+        ).length,
+        pendingLeaveRequests: pendingLeave,
+        leaveUtilizationRate: 0, // Would require balance data
+      }));
     } catch (error) {
       console.error("Failed to calculate department analytics:", error);
       throw error;
@@ -95,7 +90,7 @@ export const analyticsService = {
           acc[project.status] = (acc[project.status] || 0) + 1;
           return acc;
         },
-        {} as Record<string, number>
+        {} as Record<string, number>,
       );
 
       const statuses: Array<"planning" | "active" | "on_hold" | "completed" | "archived"> = [
@@ -127,24 +122,23 @@ export const analyticsService = {
 
       for (let i = 5; i >= 0; i--) {
         const monthDate = subMonths(now, i);
-        const monthStart = format(startOfMonth(monthDate), "yyyy-MM-dd");
-        const monthEnd = format(endOfMonth(monthDate), "yyyy-MM-dd");
-
         const requests = await leaveService.getTeamRequests({
-          from: monthStart,
-          to: monthEnd,
+          from: format(startOfMonth(monthDate), "yyyy-MM-dd"),
+          to: format(endOfMonth(monthDate), "yyyy-MM-dd"),
+          pageSize: LARGE_PAGE,
         });
 
-        const approved = requests.results.filter((r) => r.status === "APPROVED");
-        const rejected = requests.results.filter((r) => r.status === "REJECTED");
-        const pending = requests.results.filter((r) => r.status === "PENDING");
+        const daysFor = (status?: string) =>
+          requests.results
+            .filter((r) => !status || r.status === status)
+            .reduce((sum, r) => sum + r.daysCount, 0);
 
         months.push({
           month: format(monthDate, "yyyy-MM"),
-          totalDays: requests.results.reduce((sum, r) => sum + r.daysCount, 0),
-          approvedDays: approved.reduce((sum, r) => sum + r.daysCount, 0),
-          rejectedDays: rejected.reduce((sum, r) => sum + r.daysCount, 0),
-          pendingDays: pending.reduce((sum, r) => sum + r.daysCount, 0),
+          totalDays: daysFor(),
+          approvedDays: daysFor("APPROVED"),
+          rejectedDays: daysFor("REJECTED"),
+          pendingDays: daysFor("PENDING"),
         });
       }
 
@@ -156,20 +150,20 @@ export const analyticsService = {
   },
 
   /**
-   * Calculate employee growth trend (last 6 months)
+   * Employee trend (last 6 months).
+   * Placeholder: repeats today's count because there is no historical data.
    */
   async getEmployeeGrowthTrend(): Promise<TrendData> {
     try {
-      // Note: This would ideally use historical data from audit logs
-      // For now, we'll return current snapshot
       const users = await userService.getUsers({});
+      const activeCount = users.results.filter((u) => u.is_active).length;
       const now = new Date();
 
       const dataPoints = Array.from({ length: 6 }, (_, i) => {
         const monthDate = subMonths(now, 5 - i);
         return {
           date: format(monthDate, "yyyy-MM-dd"),
-          value: users.results.filter((u) => u.is_active).length,
+          value: activeCount,
           label: format(monthDate, "MMM yyyy"),
         };
       });

@@ -1,20 +1,8 @@
-
 'use client'
 
-// React hooks for managing state and running side effects
 import { useEffect, useState } from 'react'
-
-// API functions to fetch departments and their members
-import {
-  getDepartments,
-  getDepartmentMembers,
-} from '@/services/departmentService'
-
-// Type definitions for department and membership data
-import type {
-  Department,
-  DepartmentMembership,
-} from '@/types/department'
+import { departmentService } from '@/services/departmentService'
+import type { Department, DepartmentMembership } from '@/types/department'
 
 // Defines the data returned by this custom hook
 interface UseMyDepartmentResult {
@@ -26,24 +14,17 @@ interface UseMyDepartmentResult {
 
 // Custom hook to find the logged-in user's department
 export function useMyDepartment(
-  token: string,
+  // No longer used: the API client handles requests. Kept so existing callers still compile.
+  _token: string,
   userId: string,
 ): UseMyDepartmentResult {
-
-  // Stores the user's department and membership details
   const [department, setDepartment] = useState<Department | null>(null)
-  const [membership, setMembership] =
-    useState<DepartmentMembership | null>(null)
-
-  // Tracks loading and error states
+  const [membership, setMembership] = useState<DepartmentMembership | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  // Fetches department data when token or userId changes
   useEffect(() => {
-
-    // Stop if authentication details are missing
-    if (!token || !userId) {
+    if (!userId) {
       setLoading(false)
       return
     }
@@ -57,24 +38,15 @@ export function useMyDepartment(
 
       try {
         // Get all active departments
-        const page = await getDepartments(token, {
-          is_active: true,
-        })
+        const page = await departmentService.getDepartments({ is_active: true })
 
         // Check each department for the logged-in user
         for (const dept of page.results) {
+          const memberships = await departmentService.getDepartmentMembers(dept.id, {
+            user: userId,
+            active_only: true,
+          })
 
-          // Fetch active membership records for this user
-          const memberships = await getDepartmentMembers(
-            token,
-            dept.id,
-            {
-              user: userId,
-              active_only: true,
-            },
-          )
-
-          // If membership exists, save the department and membership
           if (memberships.results.length > 0) {
             if (!cancelled) {
               setDepartment(dept)
@@ -90,33 +62,20 @@ export function useMyDepartment(
           setMembership(null)
         }
       } catch (err) {
-        // Store the error message if the API request fails
         if (!cancelled) {
-          setError(
-            err instanceof Error ? err.message : 'Failed to fetch department',
-          )
+          setError(err instanceof Error ? err.message : 'Failed to fetch department')
         }
       } finally {
-        // Stop loading after the request finishes
-        if (!cancelled) {
-          setLoading(false)
-        }
+        if (!cancelled) setLoading(false)
       }
     }
 
     fetchMyDepartment()
 
-    // Cleanup when the component unmounts or dependencies change
     return () => {
       cancelled = true
     }
-  }, [token, userId])
+  }, [userId])
 
-  // Return department data and request status to the component
-  return {
-    department,
-    membership,
-    loading,
-    error,
-  }
+  return { department, membership, loading, error }
 }

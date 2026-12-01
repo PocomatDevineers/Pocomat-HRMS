@@ -1,28 +1,5 @@
-"use client";
-
-import { AppShell } from "@/components/layout/AppShell";
-import { buildNav } from "@/lib/navigation";
-import type { SessionUser } from "@/types/auth";
-
-// TODO: replace with real session data from your auth layer
-const currentUser: SessionUser = {
-  id: "1",
-  email: "employee@pocomat.com",
-  employeeId: "EMP0001",
-  role: "employee",
-  mustChangePassword: false,
-  firstName: "John",
-  lastName: "Doe",
-  fullName: "John Doe",
-  isApprover: false,
-};
+import { EmployeeShell } from "@/components/layout/EmployeeShell";
 
 export default function EmployeeTasksLayout({ children }: { children: React.ReactNode }) {
-  const navItems = buildNav(currentUser);
-
-  return (
-    <AppShell items={navItems} user={currentUser}>
-      {children}
-    </AppShell>
-  );
+  return <EmployeeShell>{children}</EmployeeShell>;
 }

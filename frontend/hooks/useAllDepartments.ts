@@ -1,10 +1,10 @@
 // Admin hook: fetch all departments (active + archived) with optional filters.
-// Maps to GET /api/departments — DepartmentListCreateView
+// Maps to GET /departments
 
 'use client'
 
 import { useEffect, useState } from 'react'
-import { getDepartments } from '@/services/departmentService'
+import { departmentService } from '@/services/departmentService'
 import type { Department, DepartmentFilterParams, PaginatedDepartments } from '@/types/department'
 
 interface UseAllDepartmentsResult {
@@ -16,7 +16,8 @@ interface UseAllDepartmentsResult {
 }
 
 export function useAllDepartments(
-  token: string,
+  // No longer used: the API client handles requests. Kept so existing callers still compile.
+  _token?: string,
   filters: DepartmentFilterParams = {},
 ): UseAllDepartmentsResult {
   const [data, setData] = useState<PaginatedDepartments | null>(null)
@@ -28,16 +29,26 @@ export function useAllDepartments(
   const filterKey = JSON.stringify(filters)
 
   useEffect(() => {
-    if (!token) return
+    let cancelled = false
     setLoading(true)
     setError(null)
 
-    getDepartments(token, filters)
-      .then(setData)
-      .catch((err: Error) => setError(err.message))
-      .finally(() => setLoading(false))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, filterKey, tick])
+    departmentService
+      .getDepartments(JSON.parse(filterKey) as DepartmentFilterParams)
+      .then((result) => {
+        if (!cancelled) setData(result)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load departments')
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [filterKey, tick])
 
   return {
     departments: data?.results ?? [],
@@ -47,4 +58,3 @@ export function useAllDepartments(
     refetch: () => setTick((t) => t + 1),
   }
 }
-

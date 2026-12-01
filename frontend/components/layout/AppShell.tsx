@@ -4,12 +4,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Bell, LogOut, Menu } from "lucide-react";
+import { MockUserSwitcher } from "@/components/shared/MockUserSwitcher";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { MockUserSwitcher } from "@/components/shared/MockUserSwitcher";
-import { cn } from "@/lib/utils";
 import type { NavItem } from "@/lib/navigation";
+import { cn } from "@/lib/utils";
 import type { SessionUser } from "@/types/auth";
 
 const ROLE_LABEL = {
@@ -23,7 +23,8 @@ const isActive = (pathname: string, href: string) =>
   pathname === href || pathname.startsWith(href + "/");
 
 const ROW = "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors";
-const IDLE = "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground";
+const IDLE =
+  "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground";
 const ON = "bg-sidebar-primary text-sidebar-primary-foreground";
 
 function SidebarNav({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => void }) {
@@ -33,11 +34,12 @@ function SidebarNav({ items, onNavigate }: { items: NavItem[]; onNavigate?: () =
     <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-2">
       {items.map((item) => {
         const Icon = item.icon;
+        const key = `${item.label}-${item.href}`;
 
         if (item.disabled) {
           return (
             <span
-              key={`${item.label}-${item.href}`}
+              key={key}
               title="Owned by another module"
               className={cn(ROW, "cursor-not-allowed text-sidebar-foreground/40")}
             >
@@ -50,7 +52,7 @@ function SidebarNav({ items, onNavigate }: { items: NavItem[]; onNavigate?: () =
         if (!item.children) {
           return (
             <Link
-              key={item.label}
+              key={key}
               href={item.href}
               onClick={onNavigate}
               className={cn(ROW, isActive(pathname, item.href) ? ON : IDLE)}
@@ -67,12 +69,8 @@ function SidebarNav({ items, onNavigate }: { items: NavItem[]; onNavigate?: () =
           .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
         return (
-          <div key={item.label}>
-            <Link
-              href={item.href}
-              onClick={onNavigate}
-              className={cn(ROW, open ? ON : IDLE)}
-            >
+          <div key={key}>
+            <Link href={item.href} onClick={onNavigate} className={cn(ROW, open ? ON : IDLE)}>
               <Icon className="h-4 w-4" />
               {item.label}
             </Link>
@@ -183,21 +181,21 @@ export function AppShell({
         <header className="sticky top-0 z-10 flex h-14 items-center gap-3 bg-background/90 px-4 pt-[env(safe-area-inset-top)] backdrop-blur lg:px-6">
           {/* Phones and tablets: drawer */}
           <Button
-  variant="ghost"
-  size="icon"
-  className="size-11 lg:hidden"
-  aria-label="Open menu"
-  onClick={() => setOpen(true)}
->
-  <Menu className="h-5 w-5" />
-</Button>
+            variant="ghost"
+            size="icon"
+            className="size-11 lg:hidden"
+            aria-label="Open menu"
+            onClick={() => setOpen(true)}
+          >
+            <Menu className="h-5 w-5" />
+          </Button>
 
-<Sheet open={open} onOpenChange={setOpen}>
-  <SheetContent side="left" className="w-72 max-w-[85vw] border-0 p-0">
-    <SheetTitle className="sr-only">Navigation</SheetTitle>
-    <SidebarContent items={items} user={user} onNavigate={() => setOpen(false)} />
-  </SheetContent>
-</Sheet>
+          <Sheet open={open} onOpenChange={setOpen}>
+            <SheetContent side="left" className="w-72 max-w-[85vw] border-0 p-0">
+              <SheetTitle className="sr-only">Navigation</SheetTitle>
+              <SidebarContent items={items} user={user} onNavigate={() => setOpen(false)} />
+            </SheetContent>
+          </Sheet>
 
           <Button variant="ghost" size="icon" className="ml-auto size-11" aria-label="Notifications">
             <Bell className="h-5 w-5" />

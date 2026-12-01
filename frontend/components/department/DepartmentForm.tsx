@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { createDepartment, updateDepartment } from '@/services/departmentService'
+import { departmentService } from '@/services/departmentService'
 import {
   validateCreateDepartment,
   type CreateDepartmentFormValues,
@@ -10,13 +10,14 @@ import {
 import type { Department } from '@/types/department'
 
 interface Props {
-  token: string
+  /** No longer used. Kept so existing callers still compile. */
+  token?: string
   /** Pass an existing department to switch to edit mode */
   existing?: Department
   onSuccess?: (dept: Department) => void
 }
 
-export default function DepartmentForm({ token, existing, onSuccess }: Props) {
+export default function DepartmentForm({ existing, onSuccess }: Props) {
   const router = useRouter()
   const isEdit = !!existing
 
@@ -43,20 +44,16 @@ export default function DepartmentForm({ token, existing, onSuccess }: Props) {
     setLoading(true)
     setApiError(null)
     try {
-      let dept: Department
-      if (isEdit && existing) {
-        dept = await updateDepartment(token, existing.id, {
-          name: form.name,
-          code: form.code,
-          description: form.description,
-        })
-      } else {
-        dept = await createDepartment(token, {
-          name: form.name,
-          code: form.code,
-          description: form.description,
-        })
+      const payload = {
+        name: form.name,
+        code: form.code,
+        description: form.description,
       }
+      const dept =
+        isEdit && existing
+          ? await departmentService.updateDepartment(existing.id, payload)
+          : await departmentService.createDepartment(payload)
+
       onSuccess?.(dept)
       router.push('/admin/department')
     } catch (err: unknown) {

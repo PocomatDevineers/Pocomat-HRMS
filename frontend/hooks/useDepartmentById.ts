@@ -1,10 +1,7 @@
-
 'use client'
 
 import { useEffect, useState } from 'react'
-
-import { getDepartmentById } from '@/services/departmentService'
-
+import { departmentService } from '@/services/departmentService'
 import type { Department } from '@/types/department'
 
 interface UseDepartmentByIdResult {
@@ -15,7 +12,8 @@ interface UseDepartmentByIdResult {
 }
 
 export function useDepartmentById(
-  token: string,
+  // No longer used: the API client handles requests. Kept so existing callers still compile.
+  _token: string,
   id: string,
 ): UseDepartmentByIdResult {
   const [department, setDepartment] = useState<Department | null>(null)
@@ -24,7 +22,7 @@ export function useDepartmentById(
   const [tick, setTick] = useState(0)
 
   useEffect(() => {
-    if (!token || !id) {
+    if (!id) {
       setLoading(false)
       return
     }
@@ -34,12 +32,13 @@ export function useDepartmentById(
     setLoading(true)
     setError(null)
 
-    getDepartmentById(token, id)
+    departmentService
+      .getDepartment(id)
       .then((result) => {
         if (!cancelled) setDepartment(result)
       })
-      .catch((err: Error) => {
-        if (!cancelled) setError(err.message)
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load department')
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -48,7 +47,7 @@ export function useDepartmentById(
     return () => {
       cancelled = true
     }
-  }, [token, id, tick])
+  }, [id, tick])
 
   return {
     department,

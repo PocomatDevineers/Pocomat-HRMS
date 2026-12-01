@@ -1,86 +1,100 @@
 // Reports API service
 // Backend: reports/api/urls.py
-//   GET  /api/me/reports              → my reports (paginated)
-//   GET  /api/reports                 → all reports (admin/approver)
-//   POST /api/reports                 → create report
-//   GET  /api/reports/:id             → get single report
-//   PATCH /api/reports/:id            → update report
-//   POST /api/reports/:id/submit      → submit report
-//   POST /api/reports/:id/review      → review report (admin/approver)
 
+import { api } from "@/lib/api";
 import type {
   CreateReportPayload,
   DailyReport,
   PaginatedReports,
   ReportFilterParams,
   UpdateReportPayload,
-} from "@/types/report"
+} from "@/types/report";
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api"
+// Build query params from the fields defined in ReportFilterParams
+const toQuery = (params: ReportFilterParams = {}) => ({
+  page: params.page,
+  status: params.status,
+  report_date: params.report_date,
+  ordering: params.ordering,
+});
 
-function authHeaders(token: string): HeadersInit {
-  return { "Content-Type": "application/json", Authorization: `Bearer ${token}` }
-}
+export const reportService = {
+  /**
+   * GET /api/v1/me/reports
+   * Get current employee's own reports
+   */
+  async getMyReports(filters?: ReportFilterParams): Promise<PaginatedReports> {
+    return api<PaginatedReports>("/me/reports", { params: toQuery(filters) });
+  },
 
-function buildQuery(params: Record<string, unknown>): string {
-  const qs = new URLSearchParams()
-  for (const [k, v] of Object.entries(params)) {
-    if (v !== undefined && v !== null && v !== "") qs.set(k, String(v))
-  }
-  const s = qs.toString()
-  return s ? `?${s}` : ""
-}
+  /**
+   * GET /api/v1/reports/team
+   * Get team reports (Manager/Admin only)
+   */
+  async getTeamReports(filters?: ReportFilterParams): Promise<PaginatedReports> {
+    return api<PaginatedReports>("/reports/team", { params: toQuery(filters) });
+  },
 
-async function handleResponse<T>(res: Response): Promise<T> {
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    throw new Error(body?.detail ?? body?.message ?? `HTTP ${res.status}`)
-  }
-  return res.json() as Promise<T>
-}
+  /**
+   * GET /api/v1/reports
+   * List all reports (Admin only)
+   */
+  async getReports(filters?: ReportFilterParams): Promise<PaginatedReports> {
+    return api<PaginatedReports>("/reports", { params: toQuery(filters) });
+  },
 
-/** GET /api/me/reports — employee's own reports */
-export async function getMyReports(
-  token: string,
-  filters: ReportFilterParams = {},
-): Promise<PaginatedReports> {
-  const url = `${BASE_URL}/me/reports${buildQuery(filters as Record<string, unknown>)}`
-  const res = await fetch(url, { headers: authHeaders(token) })
-  return handleResponse<PaginatedReports>(res)
-}
+  /**
+   * GET /api/v1/reports/:id
+   * Get single report details
+   */
+  async getReport(id: string): Promise<DailyReport> {
+    return api<DailyReport>(`/reports/${id}`);
+  },
 
-/** POST /api/reports — create a new report */
-export async function createReport(
-  token: string,
-  payload: CreateReportPayload,
-): Promise<DailyReport> {
-  const res = await fetch(`${BASE_URL}/reports`, {
-    method: "POST",
-    headers: authHeaders(token),
-    body: JSON.stringify(payload),
-  })
-  return handleResponse<DailyReport>(res)
-}
+  /**
+   * POST /api/v1/reports
+   * Create a new report
+   */
+  async createReport(payload: CreateReportPayload): Promise<DailyReport> {
+    return api<DailyReport>("/reports", {
+      method: "POST",
+      body: payload,
+    });
+  },
 
-/** PATCH /api/reports/:id — update content/project */
-export async function updateReport(
-  token: string,
-  id: string,
-  payload: UpdateReportPayload,
-): Promise<DailyReport> {
-  const res = await fetch(`${BASE_URL}/reports/${id}`, {
-    method: "PATCH",
-    headers: authHeaders(token),
-    body: JSON.stringify(payload),
-  })
-  return handleResponse<DailyReport>(res)
-}
+  /**
+   * PATCH /api/v1/reports/:id
+   * Update report content/project
+   */
+  async updateReport(id: string, payload: UpdateReportPayload): Promise<DailyReport> {
+    return api<DailyReport>(`/reports/${id}`, {
+      method: "PATCH",
+      body: payload,
+    });
+  },
 
-/** POST /api/reports/:id/submit — submit draft report */
-export async function submitReport(token: string, id: string): Promise<DailyReport> {
-  const res = await fetch(`${BASE_URL}/reports/${id}/submit`, {
-    method: "POST",
-    headers: authHeaders(token),
-  })
-  return handleResponse<DailyReport>(res)
-}
+  /**
+   * POST /api/v1/reports/:id/submit
+   * Submit draft report
+   */
+  async submitReport(id: string): Promise<DailyReport> {
+    return api<DailyReport>(`/reports/${id}/submit`, {
+      method: "POST",
+    });
+  },
+
+  /**
+   * POST /api/v1/reports/:id/review
+   * Review report (Manager/Admin only)
+   * TODO: confirm the body with the backend. The types suggest { status, comment }.
+   */
+  async reviewReport(
+    id: string,
+    payload: { approved: boolean; reviewer_notes?: string },
+  ): Promise<DailyReport> {
+    return api<DailyReport>(`/reports/${id}/review`, {
+      method: "POST",
+      body: payload,
+    });
+  },
+};
