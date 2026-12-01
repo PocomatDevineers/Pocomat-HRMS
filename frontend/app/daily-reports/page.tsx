@@ -24,7 +24,7 @@ const cards = [
 export default function DailyReportsIndexPage() {
   return (
     <div className="p-4 sm:p-6 md:p-8">
-      <section className="relative mb-7 overflow-hidden rounded-2xl bg-gradient-to-r from-primary via-emerald-600 to-emerald-500 p-6 shadow-md sm:p-8">
+      <section className="relative mb-7 overflow-hidden rounded-2xl bg-linear-to-r from-primary via-emerald-600 to-emerald-500 p-6 shadow-md sm:p-8">
         <div className="pointer-events-none absolute -right-12 -top-16 h-52 w-52 rounded-full bg-white/10" />
         <div className="pointer-events-none absolute -bottom-16 left-1/3 h-40 w-40 rounded-full bg-white/5" />
         <div className="relative space-y-2">

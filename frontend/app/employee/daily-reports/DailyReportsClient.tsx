@@ -513,7 +513,7 @@ export default function DailyReportsClient({ reports: initial }: { reports: Dail
 
           {/* Filters + Table in one scroll container so they stay aligned */}
           <div className="overflow-x-auto">
-            <div className="flex gap-2 px-5 py-3 border-b border-border min-w-[640px]">
+            <div className="flex gap-2 px-5 py-3 border-b border-border min-w-160">
               <div className="relative flex-1">
                 <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><circle cx="11" cy="11" r="8" /><path d="M21 21l-4.35-4.35" /></svg>
                 <input type="text" placeholder="Search reports..." value={query} onChange={(e) => { setQuery(e.target.value); setPage(1) }}
@@ -534,7 +534,7 @@ export default function DailyReportsClient({ reports: initial }: { reports: Dail
               </button>
             </div>
 
-            <table className="w-full text-sm min-w-[640px]">
+            <table className="w-full text-sm min-w-160">
               <thead>
                 <tr className="border-b border-border bg-muted/20">
                   <th className="text-left px-4 py-3 text-xs font-bold text-muted-foreground w-8">#</th>
@@ -566,7 +566,7 @@ export default function DailyReportsClient({ reports: initial }: { reports: Dail
                         <p className="text-xs font-semibold text-foreground">{date}</p>
                         <p className="text-[11px] text-muted-foreground mt-0.5">{day} · {time}</p>
                       </td>
-                      <td className="px-4 py-3.5 max-w-[220px]">
+                      <td className="px-4 py-3.5 max-w-55">
                         <p className="text-xs font-semibold text-foreground truncate">{title}</p>
                         {snippet && <p className="text-[11px] text-muted-foreground mt-0.5 truncate">{snippet}</p>}
                       </td>

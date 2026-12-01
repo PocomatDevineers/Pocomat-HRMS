@@ -24,8 +24,9 @@ interface Props {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-function greeting() {
-  const h = new Date().getHours();
+function greeting(d: Date | null) {
+  if (!d) return "Hello";
+  const h = d.getHours();
   if (h < 12) return "Good Morning";
   if (h < 17) return "Good Afternoon";
   return "Good Evening";
@@ -136,14 +137,14 @@ export default function EmployeeDashboardClient({
     <div className="py-4 space-y-5 max-w-5xl">
 
       {/* ── Greeting banner ── */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-primary to-emerald-500 px-6 py-5 shadow-sm">
+      <div className="relative overflow-hidden rounded-2xl bg-linear-to-r from-primary to-emerald-500 px-6 py-5 shadow-sm">
         <div className="absolute -top-6 -right-6 w-32 h-32 rounded-full bg-white/10 pointer-events-none"/>
         <div className="absolute top-4 right-24 w-14 h-14 rounded-full bg-white/10 pointer-events-none"/>
         <div className="relative flex items-center justify-between gap-4">
           <div>
             <h1 className="text-xl sm:text-2xl font-extrabold text-white">
-              {greeting()}, {firstName}! 👋
-            </h1>
+  {greeting(now)}, {firstName}! 👋
+</h1>
             <p className="text-sm text-white/80 mt-1">Here&apos;s what&apos;s happening with your work today.</p>
           </div>
           {/* Illustration placeholder */}
