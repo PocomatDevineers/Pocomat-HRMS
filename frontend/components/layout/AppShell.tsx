@@ -143,16 +143,14 @@ function SidebarContent({
         <div className="text-xs text-sidebar-foreground/70">{ROLE_LABEL[user.role]}</div>
       </div>
 
-     <Suspense fallback={<div className="flex-1" />}>
-  <SidebarNav items={items} onNavigate={onNavigate} />
-</Suspense>
+      <Suspense fallback={<div className="flex-1" />}>
+        <SidebarNav items={items} onNavigate={onNavigate} />
+      </Suspense>
 
       <div className="border-t border-sidebar-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <button
           type="button"
-          onClick={() => {
-            /* TODO: wire to the real logout endpoint */
-          }}
+          onClick={() => {}}
           className={cn(ROW, IDLE, "w-full")}
         >
           <LogOut className="h-4 w-4" />
@@ -176,30 +174,28 @@ export function AppShell({
 
   return (
     <div className="min-h-dvh bg-background">
-      {/* Permanent sidebar only from lg (1024px) */}
       <aside className="fixed inset-y-0 left-0 hidden w-64 lg:block">
         <SidebarContent items={items} user={user} />
       </aside>
 
       <div className="lg:pl-64">
         <header className="sticky top-0 z-10 flex h-14 items-center gap-3 bg-background/90 px-4 pt-[env(safe-area-inset-top)] backdrop-blur lg:px-6">
-          {/* Phones and tablets: drawer */}
           <Button
-  variant="ghost"
-  size="icon"
-  className="size-11 lg:hidden"
-  aria-label="Open menu"
-  onClick={() => setOpen(true)}
->
-  <Menu className="h-5 w-5" />
-</Button>
+            variant="ghost"
+            size="icon"
+            className="size-11 lg:hidden"
+            aria-label="Open menu"
+            onClick={() => setOpen(true)}
+          >
+            <Menu className="h-5 w-5" />
+          </Button>
 
-<Sheet open={open} onOpenChange={setOpen}>
-  <SheetContent side="left" className="w-72 max-w-[85vw] border-0 p-0">
-    <SheetTitle className="sr-only">Navigation</SheetTitle>
-    <SidebarContent items={items} user={user} onNavigate={() => setOpen(false)} />
-  </SheetContent>
-</Sheet>
+          <Sheet open={open} onOpenChange={setOpen}>
+            <SheetContent side="left" className="w-72 max-w-[85vw] border-0 p-0">
+              <SheetTitle className="sr-only">Navigation</SheetTitle>
+              <SidebarContent items={items} user={user} onNavigate={() => setOpen(false)} />
+            </SheetContent>
+          </Sheet>
 
           <Button variant="ghost" size="icon" className="ml-auto size-11" aria-label="Notifications">
             <Bell className="h-5 w-5" />
@@ -211,7 +207,6 @@ export function AppShell({
         </main>
       </div>
 
-      {/* Mock User Switcher (dev only) */}
       <MockUserSwitcher />
     </div>
   );
