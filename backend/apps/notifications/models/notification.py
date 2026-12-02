@@ -7,11 +7,13 @@ from core.models import UUIDTimestampedModel
 class NotificationType(models.TextChoices):
     REPORT_SUBMITTED = "report_submitted", "Report Submitted"
     REPORT_REVIEWED = "report_reviewed", "Report Reviewed"
+    REPORT_REMINDER = "report_reminder", "Report Reminder"
     LEAVE_REQUESTED = "leave_requested", "Leave Requested"
     LEAVE_DECIDED = "leave_decided", "Leave Decided"
     LEAVE_CANCELLED = "leave_cancelled", "Leave Cancelled"
     PROJECT_MEMBER_ADDED = "project_member_added", "Project Member Added"
     PROJECT_MEMBER_REMOVED = "project_member_removed", "Project Member Removed"
+    ATTENDANCE_CORRECTED = "attendance_corrected", "Attendance Corrected"
 
 
 class Notification(UUIDTimestampedModel):

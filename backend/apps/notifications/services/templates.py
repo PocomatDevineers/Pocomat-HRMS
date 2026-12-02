@@ -48,6 +48,16 @@ def render_report_reviewed(*, reviewer, report_date: date, status: str) -> tuple
     return title, message
 
 
+def render_report_reminder(*, report_date: date) -> tuple[str, str]:
+    date_str = report_date.isoformat()
+    title = "Daily report reminder"
+    message = (
+        f"Reminder: please submit your daily report for {date_str} before midnight today. "
+        "It can still be edited until the end of tomorrow."
+    )
+    return title, message
+
+
 def render_leave_requested(
     *, requester, leave_type_name: str, start_date: date, end_date: date
 ) -> tuple[str, str]:
@@ -96,4 +106,13 @@ def render_project_member_added(*, project_name: str, role_in_project: str) -> t
 def render_project_member_removed(*, project_name: str) -> tuple[str, str]:
     title = "Removed from project"
     message = f"You were removed from project '{project_name}'."
+    return title, message
+
+
+def render_attendance_corrected(*, actor, attendance_date: date, status: str) -> tuple[str, str]:
+    name = _display_name(actor)
+    title = "Attendance updated"
+    message = (
+        f"{name} corrected your attendance for {attendance_date.isoformat()} (status: {status})."
+    )
     return title, message

@@ -3,44 +3,16 @@ from django.db.models import Q, QuerySet
 from accounts.models import User, UserRole
 from core.api.exceptions import PermissionDeniedAppError
 from leave_request.models import LeaveRequest
-from organization.models import DepartmentMembership
-from organization.services import can_manage_user, get_managed_department_ids
+from organization.services import get_managed_department_ids
 
 
 def get_leave_approvers(leave_request: LeaveRequest) -> list[User]:
-    """Return active users eligible to approve/reject `leave_request` (never the requester).
-
-    - If the requester is an Admin or an active department manager: all other active Admins.
-    - Otherwise: active department managers of any active department the requester belongs to;
-      if none exist, fall back to active Admins (excluding the requester).
-    """
-    requester = leave_request.requester
-    if requester.role == UserRole.ADMIN or get_managed_department_ids(requester).exists():
-        return list(
-            User.objects.filter(role=UserRole.ADMIN, is_active=True).exclude(pk=requester.pk)
+    """Return active admins eligible to approve/reject `leave_request` (never the requester)."""
+    return list(
+        User.objects.filter(role=UserRole.ADMIN, is_active=True).exclude(
+            pk=leave_request.requester_id
         )
-
-    requester_dept_ids = DepartmentMembership.objects.filter(
-        user=requester,
-        end_date__isnull=True,
-        department__is_active=True,
-    ).values_list("department_id", flat=True)
-
-    managers = list(
-        User.objects.filter(
-            is_active=True,
-            department_memberships__department_id__in=requester_dept_ids,
-            department_memberships__is_manager=True,
-            department_memberships__end_date__isnull=True,
-            department_memberships__department__is_active=True,
-        )
-        .exclude(pk=requester.pk)
-        .distinct()
     )
-    if managers:
-        return managers
-
-    return list(User.objects.filter(role=UserRole.ADMIN, is_active=True).exclude(pk=requester.pk))
 
 
 def is_admin_or_manager(user: User) -> bool:
@@ -55,25 +27,13 @@ def is_admin_or_manager(user: User) -> bool:
 def can_decide_leave_request(actor: User, leave_request: LeaveRequest) -> bool:
     """Return True if `actor` may approve or reject `leave_request`.
 
-    - Never self-decision via `/decide` (auto-approval is handled on submission when enabled).
-    - If requester is an Admin or a department manager (when self-approval is disabled),
-      another active Admin must decide.
-    - For regular requesters, any active Admin OR any active department manager of a
-      department where the requester has an open membership may decide.
+    Only active Admins other than the requester may decide leave requests.
     """
     if actor is None or not getattr(actor, "is_authenticated", False) or not actor.is_active:
         return False
-    if actor.pk == leave_request.requester_id:
+    if actor.role != UserRole.ADMIN:
         return False
-
-    if actor.role == UserRole.ADMIN:
-        return True
-
-    requester = leave_request.requester
-    if requester.role == UserRole.ADMIN or get_managed_department_ids(requester).exists():
-        return False
-
-    return can_manage_user(actor, requester)
+    return actor.pk != leave_request.requester_id
 
 
 def get_visible_leave_requests_queryset(user: User) -> QuerySet[LeaveRequest]:

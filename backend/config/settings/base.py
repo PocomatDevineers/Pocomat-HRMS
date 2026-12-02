@@ -60,6 +60,8 @@ LOCAL_APPS = [
     "reports",
     "leave_request",
     "notifications",
+    "analytics",
+    "attendance",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -272,14 +274,25 @@ SPECTACULAR_SETTINGS = {
             "name": "Notifications",
             "description": "In-app notifications, unread counters, and read state management.",
         },
+        {
+            "name": "Analytics",
+            "description": "Read-only HR, leave, report, project, and department analytics.",
+        },
+        {
+            "name": "Attendance",
+            "description": "Attendance days, corrections, devices, mappings, and recomputation.",
+        },
     ],
     "ENUM_NAME_OVERRIDES": {
         "ProjectStatusEnum": "projects.models.ProjectStatus.choices",
         "ReportStatusEnum": "reports.models.ReportStatus.choices",
         "ReportReviewStatusEnum": "reports.models.ReportReviewStatus.choices",
         "LeaveRequestStatusEnum": "leave_request.models.LeaveRequestStatus.choices",
+        "LeaveReasonCategoryEnum": "leave_request.models.LeaveReasonCategory.choices",
         "LeaveDecisionEnum": "leave_request.models.LeaveDecisionChoice.choices",
         "NotificationTypeEnum": "notifications.models.NotificationType.choices",
+        "AttendanceStatusEnum": "attendance.models.AttendanceStatus.choices",
+        "PunchSourceEnum": "attendance.models.PunchSource.choices",
     },
 }
 
@@ -294,35 +307,129 @@ EMPLOYEE_ID_GENERATOR = os.getenv(
 )
 
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "noreply@pocomat.com")
+FRONTEND_BASE_URL = os.getenv("FRONTEND_BASE_URL", "").strip().rstrip("/")
 PASSWORD_RESET_URL_TEMPLATE = os.getenv(
     "PASSWORD_RESET_URL_TEMPLATE",
     "http://localhost:3000/reset-password?uid={uid}&token={token}",
 )
 
+# Email / Mailers configuration (Django 6.1 MAILERS built from standard EMAIL_* env vars)
+_EMAIL_BACKEND = (
+    os.getenv("EMAIL_BACKEND", "").strip() or "django.core.mail.backends.console.EmailBackend"
+)
+_EMAIL_HOST = os.getenv("EMAIL_HOST", "").strip()
+_EMAIL_PORT_RAW = os.getenv("EMAIL_PORT", "").strip()
+_EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "").strip()
+_EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+_EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "False").lower() in ("true", "1", "yes")
+_EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "False").lower() in ("true", "1", "yes")
+
+_DEFAULT_MAILER: dict[str, object] = {"BACKEND": _EMAIL_BACKEND}
+if _EMAIL_BACKEND.endswith(".smtp.EmailBackend"):
+    _DEFAULT_MAILER["OPTIONS"] = {
+        "host": _EMAIL_HOST or "localhost",
+        "port": (
+            int(_EMAIL_PORT_RAW)
+            if _EMAIL_PORT_RAW
+            else (465 if _EMAIL_USE_SSL else 587 if _EMAIL_USE_TLS else 25)
+        ),
+        "username": _EMAIL_HOST_USER or None,
+        "password": _EMAIL_HOST_PASSWORD or None,
+        "use_tls": _EMAIL_USE_TLS,
+        "use_ssl": _EMAIL_USE_SSL,
+    }
+
+MAILERS = {
+    "default": _DEFAULT_MAILER,
+}
+
 
 # Daily Reports configuration
-REPORT_EDIT_CUTOFF_DAYS = int(os.getenv("REPORT_EDIT_CUTOFF_DAYS", "2"))
-REPORT_BACKFILL_WINDOW_DAYS = int(os.getenv("REPORT_BACKFILL_WINDOW_DAYS", "7"))
+REPORT_EDIT_CUTOFF_DAYS = int(os.getenv("REPORT_EDIT_CUTOFF_DAYS", "1"))
+REPORT_BACKFILL_WINDOW_DAYS = int(os.getenv("REPORT_BACKFILL_WINDOW_DAYS", "1"))
 REPORT_REVIEW_MANDATORY = os.getenv("REPORT_REVIEW_MANDATORY", "True").lower() in (
     "true",
     "1",
     "yes",
 )
+REPORT_REMINDER_ENABLED = os.getenv("REPORT_REMINDER_ENABLED", "True").lower() in (
+    "true",
+    "1",
+    "yes",
+)
+REPORT_REMINDER_TIME = os.getenv("REPORT_REMINDER_TIME", "20:00").strip() or "20:00"
 
 
 # Leave configuration
 LEAVE_SELF_APPROVAL_FOR_ADMINS_AND_MANAGERS = os.getenv(
-    "LEAVE_SELF_APPROVAL_FOR_ADMINS_AND_MANAGERS", "True"
+    "LEAVE_SELF_APPROVAL_FOR_ADMINS_AND_MANAGERS", "False"
 ).lower() in ("true", "1", "yes")
 LEAVE_MAX_BACKDATE_DAYS = int(os.getenv("LEAVE_MAX_BACKDATE_DAYS", "7"))
 LEAVE_WEEKLY_OFF_DAYS = [
-    int(day.strip()) for day in os.getenv("LEAVE_WEEKLY_OFF_DAYS", "5").split(",") if day.strip()
+    int(day.strip()) for day in os.getenv("LEAVE_WEEKLY_OFF_DAYS", "5,6").split(",") if day.strip()
 ]
-LEAVE_YEAR_START_MONTH = int(os.getenv("LEAVE_YEAR_START_MONTH", "1"))
+LEAVE_REVERT_WINDOW_HOURS = int(os.getenv("LEAVE_REVERT_WINDOW_HOURS", "24"))
+LEAVE_REASON_MIN_LENGTH = int(os.getenv("LEAVE_REASON_MIN_LENGTH", "10"))
+LEAVE_ACCRUAL_START_MONTH = os.getenv("LEAVE_ACCRUAL_START_MONTH", "").strip()
+LEAVE_BALANCE_MAX_BACKFILL_MONTHS = int(os.getenv("LEAVE_BALANCE_MAX_BACKFILL_MONTHS", "24"))
+LEAVE_ACCRUAL_ROLES = [
+    role.strip()
+    for role in os.getenv("LEAVE_ACCRUAL_ROLES", "admin,employee,intern,student").split(",")
+    if role.strip()
+]
+_leave_docs_root_env = os.getenv("LEAVE_DOCUMENTS_ROOT", "").strip()
+LEAVE_DOCUMENTS_ROOT = (
+    Path(_leave_docs_root_env)
+    if _leave_docs_root_env
+    else BASE_DIR / "private_media" / "leave_documents"
+)
+LEAVE_DOCUMENTS_STORAGE = (
+    os.getenv("LEAVE_DOCUMENTS_STORAGE", "").strip()
+    or "django.core.files.storage.FileSystemStorage"
+)
+LEAVE_DOCUMENT_MAX_BYTES = int(os.getenv("LEAVE_DOCUMENT_MAX_BYTES", str(5 * 1024 * 1024)))
+LEAVE_DOCUMENT_MAX_PER_REQUEST = int(os.getenv("LEAVE_DOCUMENT_MAX_PER_REQUEST", "5"))
+LEAVE_PROOF_REQUIRED_CATEGORIES = [
+    category.strip().lower()
+    for category in os.getenv("LEAVE_PROOF_REQUIRED_CATEGORIES", "sick,travel").split(",")
+    if category.strip()
+]
+LEAVE_TRAVEL_PROOF_WINDOW_DAYS = int(os.getenv("LEAVE_TRAVEL_PROOF_WINDOW_DAYS", "0"))
+LEAVE_SICK_PROOF_WINDOW_DAYS = os.getenv("LEAVE_SICK_PROOF_WINDOW_DAYS", "").strip()
 
 
 # Notifications configuration
 NOTIFICATION_RETENTION_DAYS = int(os.getenv("NOTIFICATION_RETENTION_DAYS", "90"))
+
+
+# Analytics configuration
+ANALYTICS_MAX_RANGE_DAYS = int(os.getenv("ANALYTICS_MAX_RANGE_DAYS", "366"))
+ANALYTICS_REPORT_EXPECTED_ROLES = [
+    role.strip()
+    for role in os.getenv("ANALYTICS_REPORT_EXPECTED_ROLES", "employee,intern,student").split(",")
+    if role.strip()
+]
+
+
+# Attendance configuration (company defaults, all env-configurable)
+ATTENDANCE_TRACKED_ROLES = [
+    role.strip()
+    for role in os.getenv("ATTENDANCE_TRACKED_ROLES", "employee,intern,student").split(",")
+    if role.strip()
+]
+ATTENDANCE_WORK_START_TIME = os.getenv("ATTENDANCE_WORK_START_TIME", "10:00")
+ATTENDANCE_GRACE_MINUTES = int(os.getenv("ATTENDANCE_GRACE_MINUTES", "15"))
+ATTENDANCE_FULL_DAY_MINUTES = int(os.getenv("ATTENDANCE_FULL_DAY_MINUTES", "300"))
+ATTENDANCE_HALF_DAY_MINUTES = int(os.getenv("ATTENDANCE_HALF_DAY_MINUTES", "150"))
+ATTENDANCE_LATE_MARKING_ENABLED = os.getenv("ATTENDANCE_LATE_MARKING_ENABLED", "False").lower() in (
+    "true",
+    "1",
+    "yes",
+)
+ATTENDANCE_CORRECTION_WINDOW_DAYS = int(os.getenv("ATTENDANCE_CORRECTION_WINDOW_DAYS", "3"))
+ATTENDANCE_DEBOUNCE_SECONDS = int(os.getenv("ATTENDANCE_DEBOUNCE_SECONDS", "120"))
+ATTENDANCE_ABSENT_CUTOFF_TIME = os.getenv("ATTENDANCE_ABSENT_CUTOFF_TIME", "12:00")
+ATTENDANCE_MAX_RANGE_DAYS = int(os.getenv("ATTENDANCE_MAX_RANGE_DAYS", "366"))
 
 
 # Celery Configuration (preserved for future phases)

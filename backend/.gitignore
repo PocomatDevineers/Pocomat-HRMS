@@ -13,6 +13,7 @@ wheels/
 *.sqlite3
 .env
 media/
+private_media/
 staticfiles/
 
 # Test & lint caches

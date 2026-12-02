@@ -1,5 +1,4 @@
 from datetime import timedelta
-from decimal import Decimal
 from io import StringIO
 
 import pytest
@@ -10,7 +9,6 @@ from django.utils import timezone
 
 from accounts.models import UserRole
 from core.services import business_today
-from leave_request.services import get_leave_year
 from notifications.models import Notification, NotificationType
 from notifications.services import notify_many
 from projects.models import ProjectMemberRole
@@ -20,7 +18,6 @@ from tests.factories import (
     create_admin,
     create_daily_report,
     create_department,
-    create_leave_balance,
     create_leave_type,
     create_membership,
     create_project,
@@ -125,11 +122,8 @@ class TestNotificationHooks:
         today = business_today()
         mon = _next_weekday(today, 0)
         tue = mon + timedelta(days=1)
-        year = get_leave_year(mon)
-        for u in (admin_one, mgr_a, emp, no_dept_emp):
-            create_leave_balance(user=u, leave_type=lt, year=year, allocated_days=Decimal("10.0"))
 
-        # 1. Pending leave request -> notifies mgr_a (once) and mgr_b; NEVER leaks reason text
+        # 1. Pending leave request -> notifies active Admins (admin_one, admin_two); NEVER leaks reason text
         secret_reason = "Private medical appointment at City Hospital"
         req_resp = auth_client(emp).post(
             "/api/v1/leave-requests",
@@ -137,6 +131,7 @@ class TestNotificationHooks:
                 "leave_type_id": str(lt.id),
                 "start_date": mon.isoformat(),
                 "end_date": mon.isoformat(),
+                "reason_category": "other",
                 "reason": secret_reason,
             },
             format="json",
@@ -150,17 +145,20 @@ class TestNotificationHooks:
             related_object_id=req_id,
         )
         assert req_notifs.count() == 2
-        assert set(req_notifs.values_list("recipient_id", flat=True)) == {mgr_a.id, mgr_b.id}
+        assert set(req_notifs.values_list("recipient_id", flat=True)) == {
+            admin_one.id,
+            admin_two.id,
+        }
         for n in req_notifs:
             assert secret_reason not in n.message
             assert "Annual Leave" in n.message
             assert mon.isoformat() in n.message
 
-        # 2. Decide leave request with long comment -> notifies requester with short excerpt
+        # 2. Admin decides leave request with long comment -> notifies requester with short excerpt
         long_comment = "Approved! " + (
             "Please ensure handover docs are updated before leaving. " * 5
         )
-        dec_resp = auth_client(mgr_a).post(
+        dec_resp = auth_client(admin_one).post(
             f"/api/v1/leave-requests/{req_id}/decide",
             {"decision": "approved", "comment": long_comment},
             format="json",
@@ -177,7 +175,7 @@ class TestNotificationHooks:
         assert "..." in dec_notif.message
         assert len(dec_notif.message) < len(long_comment)
 
-        # 3. Cancel approved leave request -> notifies same approvers (mgr_a, mgr_b), no reason leaked
+        # 3. Cancel approved leave request -> notifies active Admins (admin_one, admin_two), no reason leaked
         cancel_resp = auth_client(emp).post(
             f"/api/v1/leave-requests/{req_id}/cancel",
             {"reason": "Secret cancellation note"},
@@ -189,17 +187,22 @@ class TestNotificationHooks:
             related_object_id=req_id,
         )
         assert cancel_notifs.count() == 2
-        assert set(cancel_notifs.values_list("recipient_id", flat=True)) == {mgr_a.id, mgr_b.id}
+        assert set(cancel_notifs.values_list("recipient_id", flat=True)) == {
+            admin_one.id,
+            admin_two.id,
+        }
         for n in cancel_notifs:
             assert "Secret cancellation note" not in n.message
 
-        # 4. Employee with NO department manager -> falls back to active Admins
+        # 4. Employee with NO department -> also notifies active Admins
         solo_resp = auth_client(no_dept_emp).post(
             "/api/v1/leave-requests",
             {
                 "leave_type_id": str(lt.id),
                 "start_date": tue.isoformat(),
                 "end_date": tue.isoformat(),
+                "reason_category": "other",
+                "reason": "Personal errands and family visit",
             },
             format="json",
         )
@@ -214,35 +217,41 @@ class TestNotificationHooks:
         }
 
         # 5. Auto-approved leave (self-approval ON) -> creates ZERO approver notifications
-        auto_resp = auth_client(mgr_a).post(
-            "/api/v1/leave-requests",
-            {
-                "leave_type_id": str(lt.id),
-                "start_date": tue.isoformat(),
-                "end_date": tue.isoformat(),
-            },
-            format="json",
-        )
-        assert auto_resp.status_code == 201
-        assert Notification.objects.filter(related_object_id=auto_resp.json()["id"]).count() == 0
-
-        # 6. Self-approval OFF for Admin -> notifies peer Admin (admin_two), NOT admin_one
-        with override_settings(LEAVE_SELF_APPROVAL_FOR_ADMINS_AND_MANAGERS=False):
-            adm_req = auth_client(admin_one).post(
+        with override_settings(LEAVE_SELF_APPROVAL_FOR_ADMINS_AND_MANAGERS=True):
+            auto_resp = auth_client(mgr_a).post(
                 "/api/v1/leave-requests",
                 {
                     "leave_type_id": str(lt.id),
                     "start_date": tue.isoformat(),
                     "end_date": tue.isoformat(),
+                    "reason_category": "other",
+                    "reason": "Manager scheduled personal leave",
                 },
                 format="json",
             )
-            assert adm_req.status_code == 201
-            adm_notifs = Notification.objects.filter(
-                type=NotificationType.LEAVE_REQUESTED,
-                related_object_id=adm_req.json()["id"],
+            assert auto_resp.status_code == 201
+            assert (
+                Notification.objects.filter(related_object_id=auto_resp.json()["id"]).count() == 0
             )
-            assert list(adm_notifs.values_list("recipient_id", flat=True)) == [admin_two.id]
+
+        # 6. Self-approval OFF (default) for Admin -> notifies peer Admin (admin_two), NOT admin_one
+        adm_req = auth_client(admin_one).post(
+            "/api/v1/leave-requests",
+            {
+                "leave_type_id": str(lt.id),
+                "start_date": tue.isoformat(),
+                "end_date": tue.isoformat(),
+                "reason_category": "other",
+                "reason": "Admin scheduled personal leave",
+            },
+            format="json",
+        )
+        assert adm_req.status_code == 201
+        adm_notifs = Notification.objects.filter(
+            type=NotificationType.LEAVE_REQUESTED,
+            related_object_id=adm_req.json()["id"],
+        )
+        assert list(adm_notifs.values_list("recipient_id", flat=True)) == [admin_two.id]
 
     def test_project_member_added_and_removed_hooks_and_never_notify_actor(self, auth_client):
         admin = create_admin()
