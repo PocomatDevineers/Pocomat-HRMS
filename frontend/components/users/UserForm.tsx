@@ -16,33 +16,29 @@ import type { User, CreateUserPayload, UpdateUserPayload, UserRole } from "@/typ
 import { Loader2 } from "lucide-react";
 
 interface Props {
-  user?: User; // If provided, edit mode; otherwise create mode
+  user?: User;
   onSubmit: (payload: CreateUserPayload | UpdateUserPayload) => Promise<void>;
   onCancel: () => void;
   submitLabel?: string;
 }
 
-const MAX_DESIGNATION = 100;
-const MAX_PHONE = 20;
-const MAX_ADDRESS = 500;
-const MAX_NAME = 50;
+const MAX_DESIGNATION = 120;
+const MAX_PHONE = 30;
+const MAX_NAME = 100;
 
 export function UserForm({ user, onSubmit, onCancel, submitLabel = "Save" }: Props) {
   const isEditMode = !!user;
 
-  const [firstName, setFirstName] = useState(user?.first_name || "");
-  const [lastName, setLastName] = useState(user?.last_name || "");
+  const [firstName, setFirstName] = useState(user?.profile?.first_name || "");
+  const [lastName, setLastName] = useState(user?.profile?.last_name || "");
   const [email, setEmail] = useState(user?.email || "");
   const [role, setRole] = useState<UserRole>(user?.role || "employee");
-  const [designation, setDesignation] = useState(user?.profile.designation || "");
-  const [phone, setPhone] = useState(user?.profile.phone || "");
-  const [joinDate, setJoinDate] = useState(user?.profile.join_date || "");
-  const [birthDate, setBirthDate] = useState(user?.profile.birth_date || "");
-  const [address, setAddress] = useState(user?.profile.address || "");
-  const [emergencyName, setEmergencyName] = useState(user?.profile.emergency_contact_name || "");
-  const [emergencyPhone, setEmergencyPhone] = useState(user?.profile.emergency_contact_phone || "");
-  const [reason, setReason] = useState(""); // For role changes
-  
+  const [designation, setDesignation] = useState(user?.profile?.designation || "");
+  const [phone, setPhone] = useState(user?.profile?.phone || "");
+  const [joinDate, setJoinDate] = useState(user?.profile?.join_date || "");
+  const [notes, setNotes] = useState(user?.profile?.notes || "");
+  const [reason, setReason] = useState("");
+
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
 
@@ -57,12 +53,11 @@ export function UserForm({ user, onSubmit, onCancel, submitLabel = "Save" }: Pro
     if (!firstName.trim()) validationErrors.firstName = "First name is required";
     if (!lastName.trim()) validationErrors.lastName = "Last name is required";
     if (!designation.trim()) validationErrors.designation = "Designation is required";
-    
+
     if (firstName.length > MAX_NAME) validationErrors.firstName = `Max ${MAX_NAME} characters`;
     if (lastName.length > MAX_NAME) validationErrors.lastName = `Max ${MAX_NAME} characters`;
     if (designation.length > MAX_DESIGNATION) validationErrors.designation = `Max ${MAX_DESIGNATION} characters`;
     if (phone.length > MAX_PHONE) validationErrors.phone = `Max ${MAX_PHONE} characters`;
-    if (address.length > MAX_ADDRESS) validationErrors.address = `Max ${MAX_ADDRESS} characters`;
 
     if (roleChanged && !reason.trim()) {
       validationErrors.reason = "Reason is required when changing role";
@@ -84,11 +79,8 @@ export function UserForm({ user, onSubmit, onCancel, submitLabel = "Save" }: Pro
           email: email.trim() || undefined,
           role,
           designation: designation.trim(),
-          phone: phone.trim() || undefined,
-          birth_date: birthDate || null,
-          address: address.trim() || undefined,
-          emergency_contact_name: emergencyName.trim() || undefined,
-          emergency_contact_phone: emergencyPhone.trim() || undefined,
+          phone: phone.trim(),
+          notes: notes.trim(),
         };
         if (roleChanged) {
           payload.reason = reason.trim();
@@ -101,12 +93,9 @@ export function UserForm({ user, onSubmit, onCancel, submitLabel = "Save" }: Pro
           email: email.trim() || undefined,
           role,
           designation: designation.trim(),
-          phone: phone.trim() || undefined,
+          phone: phone.trim(),
           join_date: joinDate || undefined,
-          birth_date: birthDate || null,
-          address: address.trim() || undefined,
-          emergency_contact_name: emergencyName.trim() || undefined,
-          emergency_contact_phone: emergencyPhone.trim() || undefined,
+          notes: notes.trim(),
         };
         await onSubmit(payload);
       }
@@ -118,10 +107,9 @@ export function UserForm({ user, onSubmit, onCancel, submitLabel = "Save" }: Pro
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
-      {/* Basic Information */}
       <div className="space-y-4">
         <h3 className="font-semibold">Basic Information</h3>
-        
+
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="firstName">
@@ -207,26 +195,37 @@ export function UserForm({ user, onSubmit, onCancel, submitLabel = "Save" }: Pro
         )}
       </div>
 
-      {/* Professional Information */}
       <div className="space-y-4">
         <h3 className="font-semibold">Professional Information</h3>
-        
-        <div className="space-y-2">
-          <Label htmlFor="designation">
-            Designation <span className="text-destructive">*</span>
-          </Label>
-          <Input
-            id="designation"
-            value={designation}
-            onChange={(e) => setDesignation(e.target.value)}
-            placeholder="Software Engineer"
-            maxLength={MAX_DESIGNATION}
-            disabled={pending}
-          />
-          <p className="text-xs text-muted-foreground">
-            {designation.length}/{MAX_DESIGNATION}
-          </p>
-          {errors.designation && <p className="text-xs text-destructive">{errors.designation}</p>}
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="designation">
+              Designation <span className="text-destructive">*</span>
+            </Label>
+            <Input
+              id="designation"
+              value={designation}
+              onChange={(e) => setDesignation(e.target.value)}
+              placeholder="Software Engineer"
+              maxLength={MAX_DESIGNATION}
+              disabled={pending}
+            />
+            {errors.designation && <p className="text-xs text-destructive">{errors.designation}</p>}
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="phone">Phone</Label>
+            <Input
+              id="phone"
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+977-9800000001"
+              maxLength={MAX_PHONE}
+              disabled={pending}
+            />
+          </div>
         </div>
 
         {!isEditMode && (
@@ -241,82 +240,20 @@ export function UserForm({ user, onSubmit, onCancel, submitLabel = "Save" }: Pro
             />
           </div>
         )}
-      </div>
-
-      {/* Personal Information */}
-      <div className="space-y-4">
-        <h3 className="font-semibold">Personal Information</h3>
-        
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="phone">Phone</Label>
-            <Input
-              id="phone"
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="+977-9800000001"
-              maxLength={MAX_PHONE}
-              disabled={pending}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="birthDate">Birth Date</Label>
-            <Input
-              id="birthDate"
-              type="date"
-              value={birthDate}
-              onChange={(e) => setBirthDate(e.target.value)}
-              disabled={pending}
-            />
-          </div>
-        </div>
 
         <div className="space-y-2">
-          <Label htmlFor="address">Address</Label>
+          <Label htmlFor="notes">Notes</Label>
           <Textarea
-            id="address"
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            placeholder="Street address, city, country..."
+            id="notes"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Optional HR notes..."
             rows={2}
-            maxLength={MAX_ADDRESS}
             disabled={pending}
           />
-          <p className="text-xs text-muted-foreground">
-            {address.length}/{MAX_ADDRESS}
-          </p>
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="emergencyName">Emergency Contact Name</Label>
-            <Input
-              id="emergencyName"
-              value={emergencyName}
-              onChange={(e) => setEmergencyName(e.target.value)}
-              placeholder="Jane Doe"
-              disabled={pending}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="emergencyPhone">Emergency Contact Phone</Label>
-            <Input
-              id="emergencyPhone"
-              type="tel"
-              value={emergencyPhone}
-              onChange={(e) => setEmergencyPhone(e.target.value)}
-              placeholder="+977-9800000002"
-              maxLength={MAX_PHONE}
-              disabled={pending}
-            />
-          </div>
         </div>
       </div>
 
-      {/* Actions */}
       <div className="flex justify-end gap-3 border-t pt-4">
         <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
           Cancel

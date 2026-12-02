@@ -1,31 +1,95 @@
-import EmployeeDashboardClient from "./EmployeeDashboardClient";
+"use client";
+
+import { useEffect, useState } from "react";
+import { format } from "date-fns";
+import { ErrorState } from "@/components/shared/ErrorState";
+import { isMockMode } from "@/lib/auth";
+import { getErrorMessage } from "@/lib/errorHelpers";
 import { mockUserProfile } from "@/mocks/profileMockApi";
-import { mockReports } from "@/mocks/reportMockApi";
-
-// Mock leave balance — mirrors GET /api/me/leave-balances (LeaveBalanceSerializer)
-// TODO: replace with real API call when auth is wired
-const mockLeaveBalances = [
-  {
-    id: "lb001",
-    leave_type: { id: "lt1", name: "Annual Leave", code: "AL", is_paid: true, tracks_balance: true, requires_approval: true, is_active: true, created_at: "", updated_at: "" },
-    year: 2026,
-    allocated_days: "15.0",
-    used_days: "3.0",
-    pending_days: "1.0",
-    remaining_days: "11.0",
-  },
-];
-
-// Mock leave requests — mirrors GET /api/leave-requests (pending count)
-const mockPendingLeaveCount = 1;
+import { attendanceService } from "@/services/attendanceService";
+import { dailyReportService } from "@/services/dailyReportService";
+import { leaveService } from "@/services/leaveService";
+import { getMyProfile } from "@/services/profileService";
+import type { AttendanceDay } from "@/types/attendance";
+import type { DailyReport } from "@/types/dailyReport";
+import type { LeaveBalance } from "@/types/leave";
+import type { UserProfile } from "@/types/profile";
+import EmployeeDashboardClient from "./EmployeeDashboardClient";
 
 export default function EmployeeDashboardPage() {
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [leaveBalances, setLeaveBalances] = useState<LeaveBalance[]>([]);
+  const [pendingLeaveCount, setPendingLeaveCount] = useState(0);
+  const [recentReports, setRecentReports] = useState<DailyReport[]>([]);
+  const [todayAttendance, setTodayAttendance] = useState<AttendanceDay | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+
+      if (isMockMode()) {
+        const [balances, pending, reports] = await Promise.all([
+          leaveService.getMyBalances(),
+          leaveService.getMyRequests({ status: "PENDING", pageSize: 1 }),
+          dailyReportService.getMyReports({ pageSize: 3 }),
+        ]);
+        setUser(mockUserProfile);
+        setLeaveBalances(balances);
+        setPendingLeaveCount(pending.count);
+        setRecentReports(reports.results);
+        setTodayAttendance(null);
+        return;
+      }
+
+      const todayIso = format(new Date(), "yyyy-MM-dd");
+      const [me, balances, pending, reports, att] = await Promise.all([
+        getMyProfile(),
+        leaveService.getMyBalances().catch(() => [] as LeaveBalance[]),
+        leaveService
+          .getMyRequests({ status: "PENDING", pageSize: 1 })
+          .catch(() => ({ count: 0, results: [], page: 1, pageSize: 1 })),
+        dailyReportService
+          .getMyReports({ pageSize: 3 })
+          .catch(() => ({ count: 0, results: [], page: 1, pageSize: 3 })),
+        attendanceService
+          .getMyAttendance({ date_from: todayIso, date_to: todayIso, page_size: 1 })
+          .catch(() => ({ count: 0, next: null, previous: null, results: [] as AttendanceDay[] })),
+      ]);
+
+      setUser(me);
+      setLeaveBalances(balances);
+      setPendingLeaveCount(pending.count);
+      setRecentReports(reports.results);
+      setTodayAttendance(att.results[0] ?? null);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  if (error) {
+    return <ErrorState message={error} onRetry={load} />;
+  }
+
+  if (loading || !user) {
+    return <div className="p-6 text-sm text-muted-foreground">Loading dashboard...</div>;
+  }
+
   return (
     <EmployeeDashboardClient
-      user={mockUserProfile}
-      leaveBalances={mockLeaveBalances}
-      pendingLeaveCount={mockPendingLeaveCount}
-      recentReports={mockReports.slice(0, 3)}
+      user={user}
+      leaveBalances={leaveBalances}
+      pendingLeaveCount={pendingLeaveCount}
+      recentReports={recentReports}
+      todayAttendance={todayAttendance}
     />
   );
 }

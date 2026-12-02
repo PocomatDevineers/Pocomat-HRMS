@@ -147,3 +147,43 @@ class TestFoundationBasics:
         monkeypatch.setenv("DJANGO_SETTINGS_MODULE", "config.settings.production")
         with pytest.raises(CommandError):
             call_command("seed_dev_data")
+
+
+@pytest.mark.django_db
+class TestCoreEndpoints:
+    def test_audit_logs_and_settings_require_admin_and_work(self, auth_client):
+        from tests.factories import create_user
+
+        admin = create_admin()
+        employee = create_user()
+
+        record_audit(
+            actor=admin,
+            action="account.created",
+            target_type="User",
+            target_id=employee.id,
+            reason="seed check",
+        )
+
+        emp_client = auth_client(employee)
+        assert emp_client.get("/api/v1/audit-logs").status_code == 403
+        assert emp_client.get("/api/v1/settings").status_code == 403
+        assert emp_client.patch("/api/v1/settings", {}, format="json").status_code == 403
+
+        admin_client = auth_client(admin)
+        audit_resp = admin_client.get("/api/v1/audit-logs?action=account")
+        assert audit_resp.status_code == 200
+        assert audit_resp.json()["count"] >= 1
+
+        get_settings_resp = admin_client.get("/api/v1/settings")
+        assert get_settings_resp.status_code == 200
+        assert "general" in get_settings_resp.json()
+
+        patch_resp = admin_client.patch(
+            "/api/v1/settings",
+            {"general": {"companyName": "Pocomat Updated"}},
+            format="json",
+        )
+        assert patch_resp.status_code == 200
+        assert patch_resp.json()["general"]["companyName"] == "Pocomat Updated"
+        assert admin_client.get("/api/v1/settings").json()["general"]["companyName"] == "Pocomat Updated"

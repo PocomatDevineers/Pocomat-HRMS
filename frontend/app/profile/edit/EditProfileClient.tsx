@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { getErrorMessage } from "@/lib/errorHelpers";
 import { updateMyProfile } from "@/services/profileService";
+import { userService } from "@/services/userService";
 import type { UserProfile, UpdateProfilePayload } from "@/types/profile";
 
 function initials(first: string, last: string) {
@@ -12,6 +14,7 @@ function initials(first: string, last: string) {
 export default function EditProfileClient({ user }: { user: UserProfile }) {
   const router = useRouter();
   const p = user.profile;
+  const profilePath = user.role === "admin" ? "/admin/profile" : "/employee/profile";
 
   const [form, setForm] = useState<UpdateProfilePayload>({
     first_name: p?.first_name ?? "",
@@ -35,11 +38,21 @@ export default function EditProfileClient({ user }: { user: UserProfile }) {
     setSaving(true);
     setError(null);
     try {
-      // TODO: pass real token from auth layer
-      await updateMyProfile("", user.id, form);
-      router.push("/profile");
+      await updateMyProfile({
+        first_name: form.first_name.trim(),
+        last_name: form.last_name.trim(),
+        phone: form.phone?.trim() ?? "",
+      });
+      if (
+        user.role === "admin" &&
+        form.designation !== undefined &&
+        form.designation !== (p?.designation ?? "")
+      ) {
+        await userService.updateUser(user.id, { designation: form.designation });
+      }
+      router.push(profilePath);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      setError(getErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -167,7 +180,7 @@ export default function EditProfileClient({ user }: { user: UserProfile }) {
         <div className="flex flex-col sm:flex-row gap-3">
           <button
             type="button"
-            onClick={() => router.push("/profile")}
+            onClick={() => router.push(profilePath)}
             className="flex-1 px-5 py-3 rounded-xl border border-border text-sm font-semibold text-foreground hover:bg-muted/50 transition-colors"
           >
             Cancel

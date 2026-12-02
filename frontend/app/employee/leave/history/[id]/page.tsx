@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import { LeaveDetailsDialog } from "@/components/leave/LeaveDetailsDialog";
+import { LeaveDocumentsSection } from "@/components/leave/LeaveDocumentsSection";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { PageHeader } from "@/components/shared/pageHeader";
@@ -48,7 +49,7 @@ function LeaveDetailContent({ params }: LeaveDetailPageProps) {
     return (
       <div className={PAGE_CLASS}>
         <div className="h-16 animate-pulse rounded-lg bg-muted" />
-        <div className="h-400px animate-pulse rounded-lg bg-muted" />
+        <div className="h-[400px] animate-pulse rounded-lg bg-muted" />
       </div>
     );
   }
@@ -77,6 +78,12 @@ function LeaveDetailContent({ params }: LeaveDetailPageProps) {
         title="Leave Request Details"
         description={`Request ID: ${request.id.slice(0, 8)}`}
         actions={backButton}
+      />
+
+      <LeaveDocumentsSection
+        request={request}
+        currentUser={currentUser}
+        onDocumentsChanged={reload}
       />
 
       <LeaveDetailsDialog

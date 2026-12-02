@@ -7,22 +7,24 @@ import { useMyTasks } from "@/hooks/useMyTasks";
 import { PageHeader } from "@/components/shared/pageHeader";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
+import { ProjectForm } from "@/components/projects/ProjectForm";
 import { ProjectStatusBadge } from "@/components/projects/ProjectStatusBadge";
 import { ProjectMemberBadge } from "@/components/projects/ProjectMemberBadge";
 import { ProjectProgress } from "@/components/projects/ProjectProgress";
 import { TeamManagementPanel } from "@/components/projects/TeamManagementPanel";
 import { TaskAssignmentPanel } from "@/components/tasks/TaskAssignmentPanel";
 import { Card } from "@/components/ui/card";
-import { Calendar, Building2, Users, User, Loader2, ArrowLeft, CheckCircle2, X } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Calendar, Building2, Users, User, Loader2, ArrowLeft, CheckCircle2, Pencil, X } from "lucide-react";
 import { format } from "date-fns";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
-import { canManageProjectMembers } from "@/lib/projectAccess";
+import { canEditProject, canManageProjectMembers } from "@/lib/projectAccess";
 import { projectService } from "@/services/projectService";
 import { taskService } from "@/services/taskService";
 import { getErrorMessage } from "@/lib/errorHelpers";
-import type { ProjectMemberRole } from "@/types/project";
+import type { ProjectMemberRole, UpdateProjectPayload } from "@/types/project";
 import type { CreateTaskPayload, UpdateTaskPayload } from "@/types/task";
 
 function ProjectDetailsContent({ id }: { id: string }) {
@@ -38,6 +40,7 @@ const { data: tasksData, loading: tasksLoading, reload: reloadTasks } =
 
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
 
   if (projectError) {
     return <ErrorState error={projectError} message="Failed to load project details" />;
@@ -58,7 +61,25 @@ const { data: tasksData, loading: tasksLoading, reload: reloadTasks } =
   const members = membersData?.results || [];
   const tasks = tasksData?.results || [];
   const progress = project.status === "completed" ? 100 : project.status === "active" ? 65 : 20;
-  const canManage = canManageProjectMembers(currentUser, project);
+  const isLead = members.some(
+    (m) => m.user.id === currentUser.id && m.role_in_project === "lead" && m.is_active,
+  );
+  const canManage = canManageProjectMembers(currentUser, project) || isLead;
+  const canEdit = canEditProject(currentUser, project) || isLead;
+
+  async function handleUpdateProject(payload: UpdateProjectPayload) {
+    if (!project) return;
+    setActionError(null);
+    try {
+      await projectService.updateProject(project.id, payload);
+      setNotice("Project updated successfully!");
+      setEditOpen(false);
+      reloadProject();
+    } catch (err) {
+      setActionError(getErrorMessage(err));
+      throw err;
+    }
+  }
 
   async function handleAddMember(userId: string, role: ProjectMemberRole) {
     if (!project) return;
@@ -138,8 +159,32 @@ const { data: tasksData, loading: tasksLoading, reload: reloadTasks } =
             Back to My Projects
           </Link>
         }
-        actions={<ProjectStatusBadge status={project.status} />}
+        actions={
+          <div className="flex items-center gap-2">
+            <ProjectStatusBadge status={project.status} />
+            {canEdit ? (
+              <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
+                <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                Edit Project
+              </Button>
+            ) : null}
+          </div>
+        }
       />
+
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Edit Project</DialogTitle>
+          </DialogHeader>
+          <ProjectForm
+            project={project}
+            onSubmit={handleUpdateProject}
+            onCancel={() => setEditOpen(false)}
+            submitLabel="Save Changes"
+          />
+        </DialogContent>
+      </Dialog>
 
       {/* Notifications */}
       {notice && (

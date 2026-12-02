@@ -11,7 +11,7 @@ import { UserRoleBadge } from "./UserRoleBadge";
 import { UserStatusBadge } from "./UserStatusBadge";
 import type { User } from "@/types/user";
 import { format } from "date-fns";
-import { Mail, Phone, Calendar, MapPin, User as UserIcon, Briefcase, Users } from "lucide-react";
+import { Phone, Calendar, Briefcase, Users } from "lucide-react";
 
 interface Props {
   user: User | null;
@@ -22,6 +22,10 @@ interface Props {
 export function UserDetailsDialog({ user, open, onClose }: Props) {
   if (!user) return null;
 
+  const firstName = user.profile?.first_name ?? "";
+  const lastName = user.profile?.last_name ?? "";
+  const fullName = `${firstName} ${lastName}`.trim() || user.email;
+
   return (
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent className="max-w-2xl">
@@ -31,12 +35,9 @@ export function UserDetailsDialog({ user, open, onClose }: Props) {
         </DialogHeader>
 
         <div className="space-y-6">
-          {/* Header */}
           <div className="flex items-start justify-between">
             <div>
-              <h3 className="text-lg font-semibold">
-                {user.first_name} {user.last_name}
-              </h3>
+              <h3 className="text-lg font-semibold">{fullName}</h3>
               <p className="text-sm text-muted-foreground">{user.email}</p>
               <p className="mt-1 font-mono text-xs text-muted-foreground">ID: {user.employee_id}</p>
             </div>
@@ -46,16 +47,15 @@ export function UserDetailsDialog({ user, open, onClose }: Props) {
             </div>
           </div>
 
-          {/* Professional Info */}
           <div className="space-y-3 rounded-lg border p-4">
             <h4 className="text-sm font-semibold text-muted-foreground">Professional Information</h4>
-            
+
             <div className="grid gap-3 md:grid-cols-2">
               <div className="flex items-start gap-2">
                 <Briefcase className="mt-0.5 h-4 w-4 text-muted-foreground" />
                 <div>
                   <p className="text-xs text-muted-foreground">Designation</p>
-                  <p className="text-sm font-medium">{user.profile.designation}</p>
+                  <p className="text-sm font-medium">{user.profile?.designation || "—"}</p>
                 </div>
               </div>
 
@@ -64,7 +64,9 @@ export function UserDetailsDialog({ user, open, onClose }: Props) {
                 <div>
                   <p className="text-xs text-muted-foreground">Join Date</p>
                   <p className="text-sm font-medium">
-                    {format(new Date(user.profile.join_date), "MMM d, yyyy")}
+                    {user.profile?.join_date
+                      ? format(new Date(user.profile.join_date), "MMM d, yyyy")
+                      : "—"}
                   </p>
                 </div>
               </div>
@@ -81,7 +83,7 @@ export function UserDetailsDialog({ user, open, onClose }: Props) {
                         key={dept.id}
                         className="inline-flex items-center rounded-md bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700 dark:bg-blue-950 dark:text-blue-300"
                       >
-                        {dept.name} ({dept.code})
+                        {dept.department_name} ({dept.department_code})
                         {dept.is_manager && " — Manager"}
                       </span>
                     ))}
@@ -91,75 +93,19 @@ export function UserDetailsDialog({ user, open, onClose }: Props) {
             )}
           </div>
 
-          {/* Personal Info */}
-          <div className="space-y-3 rounded-lg border p-4">
-            <h4 className="text-sm font-semibold text-muted-foreground">Personal Information</h4>
-            
-            <div className="grid gap-3 md:grid-cols-2">
-              {user.profile.phone && (
-                <div className="flex items-start gap-2">
-                  <Phone className="mt-0.5 h-4 w-4 text-muted-foreground" />
-                  <div>
-                    <p className="text-xs text-muted-foreground">Phone</p>
-                    <p className="text-sm font-medium">{user.profile.phone}</p>
-                  </div>
-                </div>
-              )}
-
-              {user.profile.birth_date && (
-                <div className="flex items-start gap-2">
-                  <Calendar className="mt-0.5 h-4 w-4 text-muted-foreground" />
-                  <div>
-                    <p className="text-xs text-muted-foreground">Birth Date</p>
-                    <p className="text-sm font-medium">
-                      {format(new Date(user.profile.birth_date), "MMM d, yyyy")}
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {user.profile.address && (
-              <div className="flex items-start gap-2">
-                <MapPin className="mt-0.5 h-4 w-4 text-muted-foreground" />
-                <div>
-                  <p className="text-xs text-muted-foreground">Address</p>
-                  <p className="text-sm">{user.profile.address}</p>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Emergency Contact */}
-          {(user.profile.emergency_contact_name || user.profile.emergency_contact_phone) && (
+          {user.profile?.phone && (
             <div className="space-y-3 rounded-lg border p-4">
-              <h4 className="text-sm font-semibold text-muted-foreground">Emergency Contact</h4>
-              
-              <div className="grid gap-3 md:grid-cols-2">
-                {user.profile.emergency_contact_name && (
-                  <div className="flex items-start gap-2">
-                    <UserIcon className="mt-0.5 h-4 w-4 text-muted-foreground" />
-                    <div>
-                      <p className="text-xs text-muted-foreground">Name</p>
-                      <p className="text-sm font-medium">{user.profile.emergency_contact_name}</p>
-                    </div>
-                  </div>
-                )}
-
-                {user.profile.emergency_contact_phone && (
-                  <div className="flex items-start gap-2">
-                    <Phone className="mt-0.5 h-4 w-4 text-muted-foreground" />
-                    <div>
-                      <p className="text-xs text-muted-foreground">Phone</p>
-                      <p className="text-sm font-medium">{user.profile.emergency_contact_phone}</p>
-                    </div>
-                  </div>
-                )}
+              <h4 className="text-sm font-semibold text-muted-foreground">Contact Information</h4>
+              <div className="flex items-start gap-2">
+                <Phone className="mt-0.5 h-4 w-4 text-muted-foreground" />
+                <div>
+                  <p className="text-xs text-muted-foreground">Phone</p>
+                  <p className="text-sm font-medium">{user.profile.phone}</p>
+                </div>
               </div>
             </div>
           )}
 
-          {/* Account Info */}
           <div className="space-y-2 rounded-lg bg-muted p-3 text-xs">
             <div className="flex justify-between">
               <span className="text-muted-foreground">Created At:</span>
@@ -179,7 +125,7 @@ export function UserDetailsDialog({ user, open, onClose }: Props) {
             )}
             {user.must_change_password && (
               <div className="mt-2 rounded border border-orange-200 bg-orange-50 px-2 py-1 text-orange-700 dark:border-orange-900 dark:bg-orange-950 dark:text-orange-300">
-                ⚠️ Password change required on next login
+                Password change required on next login
               </div>
             )}
           </div>

@@ -44,30 +44,18 @@ export function canCancelHint(request: LeaveRequest, currentUser: SessionUser): 
  * Hint: Can the current user approve/reject this leave request?
  * - Not your own request
  * - Status: PENDING
- * - User must be an approver (admin or department manager)
- * - Requests from admins or managers need another admin (backend enforces this)
- * Note: The backend enforces approval permissions; this is just a UI hint.
+ * - Backend policy: Admin role only (managers have read-only access to team leave)
  */
 export function canDecideHint(request: LeaveRequest, currentUser: SessionUser): boolean {
-  // Can't decide your own request
   if (request.requester.id === currentUser.id) {
     return false;
   }
 
-  // Only pending requests can be decided
   if (request.status !== "PENDING") {
     return false;
   }
 
-  // User must be an approver (admin or department manager)
-  if (!currentUser.isApprover) {
-    return false;
-  }
-
-  // Additional check: requests from admins or managers need another admin
-  // We show the button anyway; the backend will reject with 403 if not allowed.
-  // This keeps the UI simpler and relies on server validation.
-  return true;
+  return currentUser.role === "admin";
 }
 
 /**
@@ -110,8 +98,8 @@ export function getDecideDisabledReason(request: LeaveRequest, currentUser: Sess
     return `This request is already ${request.status.toLowerCase()}`;
   }
 
-  if (!currentUser.isApprover) {
-    return "Only managers and admins can approve leave requests";
+  if (currentUser.role !== "admin") {
+    return "Only HR administrators can approve or reject leave requests";
   }
 
   return "";

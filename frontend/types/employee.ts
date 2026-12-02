@@ -1,4 +1,4 @@
-export type UserRole = "admin" | "employee" | "intern" 
+export type UserRole = "admin" | "employee" | "intern" | "student";
 
 export type EmployeeProfile = {
   first_name: string;

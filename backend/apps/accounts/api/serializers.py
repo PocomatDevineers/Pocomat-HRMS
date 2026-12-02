@@ -144,3 +144,9 @@ class AdminResetPasswordResponseSerializer(serializers.Serializer):
     temporary_password = serializers.CharField(
         help_text="New temporary password returned ONCE. User must change it on next login."
     )
+
+
+class MeUpdateRequestSerializer(serializers.Serializer):
+    first_name = serializers.CharField(max_length=100, required=False)
+    last_name = serializers.CharField(max_length=100, required=False)
+    phone = serializers.CharField(max_length=30, required=False, allow_blank=True)

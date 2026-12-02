@@ -43,6 +43,7 @@ export function ReviewPanel({ request, onUpdate, className = "" }: ReviewPanelPr
   const [fieldError, setFieldError] = useState("");
 
   const canDecide = canDecideHint(request, user);
+  const missingRequiredProof = request.proofRequired && !request.hasProof;
 
   const isOwnRequest = !!user && request.requester.id === user.id;
   const isDecided = request.status !== "PENDING";
@@ -126,8 +127,14 @@ export function ReviewPanel({ request, onUpdate, className = "" }: ReviewPanelPr
           {isDecided
             ? `This request is already ${request.status.toLowerCase()}.`
             : isOwnRequest
-              ? "You cannot decide on your own request. Another approver must review it."
-              : "You do not have permission to decide on this request."}
+              ? "You cannot decide on your own request. Another HR administrator must review it."
+              : "Only HR administrators can approve or reject leave requests (managers have read-only access)."}
+        </p>
+      )}
+
+      {canDecide && missingRequiredProof && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+          This {request.reasonCategory} leave requires a proof document before it can be approved. You may still reject it.
         </p>
       )}
 
@@ -170,7 +177,12 @@ export function ReviewPanel({ request, onUpdate, className = "" }: ReviewPanelPr
               <X className="mr-2 h-4 w-4" />
               Reject
             </Button>
-            <Button type="button" onClick={openApprove} className="h-11 w-full sm:w-auto md:h-9">
+            <Button
+              type="button"
+              onClick={openApprove}
+              disabled={missingRequiredProof}
+              className="h-11 w-full sm:w-auto md:h-9"
+            >
               <Check className="mr-2 h-4 w-4" />
               Approve
             </Button>

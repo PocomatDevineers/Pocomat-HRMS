@@ -33,7 +33,7 @@ export default function AdminCalendarPage() {
 
   const renderCalendar = () => {
     if (loading) {
-      return <div className="h-400px animate-pulse rounded-lg bg-muted" />;
+      return <div className="h-[400px] animate-pulse rounded-lg bg-muted" />;
     }
 
     if (error) {

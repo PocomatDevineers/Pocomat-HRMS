@@ -2,25 +2,17 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import type { AttendanceDay } from "@/types/attendance";
+import type { DailyReport } from "@/types/dailyReport";
+import type { LeaveBalance } from "@/types/leave";
 import type { UserProfile } from "@/types/profile";
-import type { DailyReport } from "@/types/report";
-
-// ── Types (mirrors LeaveBalanceSerializer) ────────────────────────────────────
-interface LeaveBalance {
-  id: string;
-  leave_type: { id: string; name: string; code: string; is_paid: boolean };
-  year: number;
-  allocated_days: string;
-  used_days: string;
-  pending_days: string;
-  remaining_days: string;
-}
 
 interface Props {
   user: UserProfile;
   leaveBalances: LeaveBalance[];
   pendingLeaveCount: number;
   recentReports: DailyReport[];
+  todayAttendance?: AttendanceDay | null;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -122,6 +114,7 @@ export default function EmployeeDashboardClient({
   leaveBalances,
   pendingLeaveCount,
   recentReports,
+  todayAttendance,
 }: Props) {
   const p = user.profile;
   const dept = user.departments[0];
@@ -133,10 +126,10 @@ export default function EmployeeDashboardClient({
   const firstName = p?.first_name ?? user.email.split("@")[0];
 
   // Aggregate leave balance (sum across all types)
-  const totalAllocated = leaveBalances.reduce((s, b) => s + num(b.allocated_days), 0);
-  const totalUsed = leaveBalances.reduce((s, b) => s + num(b.used_days), 0);
-  const totalPending = leaveBalances.reduce((s, b) => s + num(b.pending_days), 0);
-  const totalRemaining = leaveBalances.reduce((s, b) => s + num(b.remaining_days), 0);
+  const totalAllocated = leaveBalances.reduce((s, b) => s + b.allocatedDays, 0);
+  const totalUsed = leaveBalances.reduce((s, b) => s + b.usedDays, 0);
+  const totalPending = leaveBalances.reduce((s, b) => s + b.pendingDays, 0);
+  const totalRemaining = leaveBalances.reduce((s, b) => s + b.remainingDays, 0);
 
   const donutSegments: Segment[] = [
     { key: "used", value: totalUsed, color: "var(--muted-foreground)" },
@@ -149,27 +142,39 @@ export default function EmployeeDashboardClient({
     ...recentReports.slice(0, 2).map((r) => ({
       id: r.id,
       icon: "report",
-      title: "Daily Report Submitted",
-      sub: `For ${r.report_date}`,
-      time: r.submitted_at ? timeAgo(r.submitted_at) : "—",
+      title: r.status === "submitted" ? "Daily Report Submitted" : "Daily Report Draft",
+      sub: `For ${r.reportDate}`,
+      time: r.submittedAt ? timeAgo(r.submittedAt) : "Draft",
     })),
-    {
-      id: "act-dept",
-      icon: "dept",
-      title: "Project Assigned",
-      sub: dept ? dept.department_name + " Module Development" : "—",
-      time: "2d ago",
-    },
+    ...(dept
+      ? [
+          {
+            id: "act-dept",
+            icon: "dept",
+            title: "Department Membership",
+            sub: dept.department_name,
+            time: dept.start_date,
+          },
+        ]
+      : []),
   ];
+
+  const attendanceLabel = todayAttendance
+    ? todayAttendance.status.replace("_", " ").replace(/\b\w/g, (c) => c.toUpperCase())
+    : "Not Recorded";
+  const firstInText = todayAttendance?.first_in
+    ? new Date(todayAttendance.first_in).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : "—";
+  const workedText = todayAttendance?.worked_minutes
+    ? `${Math.floor(todayAttendance.worked_minutes / 60)}h ${todayAttendance.worked_minutes % 60}m`
+    : "0h 0m";
 
   // Stat cards
   const statCards = [
     {
       label: "Today's Attendance",
-      value: "Present",
-      sub: now
-        ? `Clocked in at ${now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}`
-        : "—",
+      value: attendanceLabel,
+      sub: todayAttendance?.first_in ? `Clocked in at ${firstInText}` : "No punch recorded yet",
       icon: (
         <div className="w-11 h-11 rounded-xl bg-secondary flex items-center justify-center shrink-0">
           <svg className="w-5 h-5 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -188,10 +193,9 @@ export default function EmployeeDashboardClient({
       href: "/employee/attendance",
     },
     {
-      // TODO: wire to real attendance endpoint (GET /api/attendance or time-tracking)
-      label: "Total Working Hours",
-      value: "7h 45m",
-      sub: "Target: 8h 00m",
+      label: "Worked Hours Today",
+      value: workedText,
+      sub: "Reference: 5h 00m",
       icon: (
         <div className="w-11 h-11 rounded-xl bg-blue-50 flex items-center justify-center shrink-0">
           <svg className="w-5 h-5 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>

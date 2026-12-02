@@ -1,6 +1,6 @@
 import {
-  BarChart3, Building2, CalendarCheck, CalendarDays, CheckSquare, ClipboardList, Clock,
-  FileText, FolderKanban, History, LayoutDashboard, Lightbulb, ShieldCheck, User, Users,
+  Building2, CalendarCheck, CalendarDays, CheckSquare, ClipboardList, Clock,
+  FolderKanban, LayoutDashboard, Lightbulb, ShieldCheck, User, Users,
   Settings, Shield, Download, type LucideIcon,
 } from "lucide-react";
 import { canUseApproverArea, isHrAdmin } from "@/lib/access";
@@ -73,6 +73,9 @@ export function buildNav(user: SessionUser): NavItem[] {
 
   // Admin/Manager features
   if (canUseApproverArea(user)) {
+    if (!isAdmin) {
+      items.push({ label: "Team Attendance", href: "/admin/attendance", icon: Clock });
+    }
     items.push(
       { label: "Team Reports", href: "/admin/team-reports", icon: ShieldCheck },
       { label: "Proposals", href: "/admin/proposals", icon: Lightbulb },

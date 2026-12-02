@@ -10,7 +10,7 @@
 // against an in-memory demo store so the UI remains fully usable.
 
 import { ApiError, api } from "@/lib/api";
-import { getAccessToken } from "@/lib/session";
+import { isMockMode } from "@/lib/auth";
 import {
   getMockReports,
   mockAdmin,
@@ -156,7 +156,7 @@ function toQuery(params: ReportListParams = {}) {
   };
 }
 
-const usingMock = () => !getAccessToken();
+const usingMock = () => isMockMode();
 
 /* ------------------------------- mock helpers ----------------------------- */
 

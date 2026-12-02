@@ -1,6 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { updateAuthTokens } from "@/lib/auth";
+import { getErrorMessage } from "@/lib/errorHelpers";
+import { authService } from "@/services/authService";
+import { updateMyProfile } from "@/services/profileService";
+import { userService } from "@/services/userService";
 import type { UserProfile, UpdateProfilePayload } from "@/types/profile";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -27,7 +32,12 @@ type Tab = "overview" | "personal" | "account" | "departments";
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-export default function ProfileClient({ user }: { user: UserProfile }) {
+export default function ProfileClient({ user: initialUser }: { user: UserProfile }) {
+  const [user, setUser] = useState<UserProfile>(initialUser);
+  useEffect(() => {
+    setUser(initialUser);
+  }, [initialUser]);
+
   const p = user.profile;
 
   const [tab, setTab] = useState<Tab>("overview");
@@ -45,6 +55,15 @@ export default function ProfileClient({ user }: { user: UserProfile }) {
     designation: p?.designation ?? "",
   });
 
+  useEffect(() => {
+    setForm({
+      first_name: user.profile?.first_name ?? "",
+      last_name: user.profile?.last_name ?? "",
+      phone: user.profile?.phone ?? "",
+      designation: user.profile?.designation ?? "",
+    });
+  }, [user]);
+
   function updateField(key: keyof UpdateProfilePayload, value: string) {
     setForm((prev) => ({ ...prev, [key]: value }));
     setSaveSuccess(false);
@@ -54,14 +73,27 @@ export default function ProfileClient({ user }: { user: UserProfile }) {
     setSaving(true);
     setApiError(null);
     try {
-      const { updateMyProfile } = await import("@/services/profileService");
-      await updateMyProfile("", user.id, form);
+      let updated = await updateMyProfile({
+        first_name: form.first_name,
+        last_name: form.last_name,
+        phone: form.phone,
+      });
+      if (
+        user.role === "admin" &&
+        form.designation !== undefined &&
+        form.designation !== (user.profile?.designation ?? "")
+      ) {
+        updated = (await userService.updateUser(user.id, {
+          designation: form.designation,
+        })) as unknown as UserProfile;
+      }
+      setUser(updated);
       setEditingPersonal(false);
       setShowEditModal(false);
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
     } catch (err: unknown) {
-      setApiError(err instanceof Error ? err.message : "Something went wrong.");
+      setApiError(getErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -599,23 +631,15 @@ function ChangePasswordModal({ onClose }: { onClose: () => void }) {
     e.preventDefault();
     setError(null);
     if (!form.current) { setError("Current password is required."); return; }
-    if (form.next.length < 8) { setError("New password must be at least 8 characters."); return; }
+    if (form.next.length < 10) { setError("New password must be at least 10 characters."); return; }
     if (form.next !== form.confirm) { setError("Passwords do not match."); return; }
     setSaving(true);
     try {
-      const BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api";
-      const res = await fetch(`${BASE}/auth/password/change`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " },
-        body: JSON.stringify({ current_password: form.current, new_password: form.next }),
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body?.detail ?? "Failed to change password.");
-      }
+      const res = await authService.changePassword(form.current, form.next);
+      updateAuthTokens(res.access, res.refresh, res.must_change_password);
       setSuccess(true);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      setError(getErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -686,7 +710,7 @@ function ChangePasswordModal({ onClose }: { onClose: () => void }) {
               <PwField label="New Password"         value={form.next}    show={show.next}
                 onChange={(v) => setForm((f) => ({ ...f, next: v }))}
                 onToggle={() => setShow((s) => ({ ...s, next: !s.next }))}
-                hint="Must be at least 8 characters." />
+                hint="Must be at least 10 characters." />
 
               <PwField label="Confirm New Password" value={form.confirm} show={show.confirm}
                 onChange={(v) => setForm((f) => ({ ...f, confirm: v }))}

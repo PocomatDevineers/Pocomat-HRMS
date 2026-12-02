@@ -4,6 +4,7 @@ import { Suspense, use } from "react";
 import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
 import { ArrowLeft } from "lucide-react";
+import { LeaveDocumentsSection } from "@/components/leave/LeaveDocumentsSection";
 import { LeaveStatusBadge } from "@/components/leave/LeaveStatusBadge";
 import { LeaveTimeline } from "@/components/leave/LeaveTimeline";
 import { ReviewPanel } from "@/components/leave/ReviewPanel";
@@ -13,7 +14,9 @@ import { PageHeader } from "@/components/shared/pageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useLeaveRequest } from "@/hooks/useLeaveRequest";
+import { getCurrentUser } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
 
 interface AdminRequestDetailPageProps {
@@ -47,6 +50,7 @@ function AdminRequestDetailContent({ params }: AdminRequestDetailPageProps) {
   const router = useRouter();
   const { id } = use(params);
 
+  const currentUser = useCurrentUser() ?? getCurrentUser();
   const { data: request, loading, error, reload } = useLeaveRequest(id);
 
   // `error` is typed unknown, so use a boolean rather than `error && ...`
@@ -59,9 +63,9 @@ function AdminRequestDetailContent({ params }: AdminRequestDetailPageProps) {
         <div className="h-16 animate-pulse rounded-xl bg-muted" />
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="lg:col-span-2">
-            <div className="h-500px animate-pulse rounded-xl bg-muted" />
+            <div className="h-[500px] animate-pulse rounded-xl bg-muted" />
           </div>
-          <div className="h-500px animate-pulse rounded-xl bg-muted" />
+          <div className="h-[500px] animate-pulse rounded-xl bg-muted" />
         </div>
       </div>
     );
@@ -163,6 +167,12 @@ function AdminRequestDetailContent({ params }: AdminRequestDetailPageProps) {
               </div>
             </CardContent>
           </Card>
+
+          <LeaveDocumentsSection
+            request={request}
+            currentUser={currentUser}
+            onDocumentsChanged={reload}
+          />
 
           <Card>
             <CardHeader>

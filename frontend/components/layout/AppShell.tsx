@@ -1,15 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useState } from "react";
-import { Bell, LogOut, Menu } from "lucide-react";
+import { LogOut, Menu } from "lucide-react";
+import { NotificationsBell } from "@/components/layout/NotificationsBell";
 import { MockUserSwitcher } from "@/components/shared/MockUserSwitcher";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { clearAuth, isMockMode } from "@/lib/auth";
 import type { NavItem } from "@/lib/navigation";
+import { getRefreshToken } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { authService } from "@/services/authService";
 import type { SessionUser } from "@/types/auth";
 
 const ROLE_LABEL = {
@@ -104,10 +108,12 @@ function SidebarContent({
   items,
   user,
   onNavigate,
+  onLogout,
 }: {
   items: NavItem[];
   user: SessionUser;
   onNavigate?: () => void;
+  onLogout: () => void;
 }) {
   const initials =
     user.fullName
@@ -146,11 +152,7 @@ function SidebarContent({
       </Suspense>
 
       <div className="border-t border-sidebar-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <button
-          type="button"
-          onClick={() => {}}
-          className={cn(ROW, IDLE, "w-full")}
-        >
+        <button type="button" onClick={onLogout} className={cn(ROW, IDLE, "w-full")}>
           <LogOut className="h-4 w-4" />
           Logout
         </button>
@@ -168,12 +170,29 @@ export function AppShell({
   user: SessionUser;
   children: React.ReactNode;
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+
+  async function handleLogout() {
+    if (!isMockMode()) {
+      const refresh = getRefreshToken();
+      if (refresh) {
+        try {
+          await authService.logout(refresh);
+        } catch {
+          /* best effort */
+        }
+      }
+    }
+    clearAuth();
+    setOpen(false);
+    router.replace("/login");
+  }
 
   return (
     <div className="min-h-dvh bg-background">
       <aside className="fixed inset-y-0 left-0 hidden w-64 lg:block">
-        <SidebarContent items={items} user={user} />
+        <SidebarContent items={items} user={user} onLogout={handleLogout} />
       </aside>
 
       <div className="lg:pl-64">
@@ -191,18 +210,19 @@ export function AppShell({
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetContent side="left" className="w-72 max-w-[85vw] border-0 p-0">
               <SheetTitle className="sr-only">Navigation</SheetTitle>
-              <SidebarContent items={items} user={user} onNavigate={() => setOpen(false)} />
+              <SidebarContent
+                items={items}
+                user={user}
+                onNavigate={() => setOpen(false)}
+                onLogout={handleLogout}
+              />
             </SheetContent>
           </Sheet>
 
-          <Button variant="ghost" size="icon" className="ml-auto size-11" aria-label="Notifications">
-            <Bell className="h-5 w-5" />
-          </Button>
+          <NotificationsBell user={user} />
         </header>
 
-        <main className="w-full min-w-0 space-y-6 px-6 py-8 md:px-8 lg:px-10">
-          {children}
-        </main>
+        <main className="w-full min-w-0 space-y-6 px-6 py-8 md:px-8 lg:px-10">{children}</main>
       </div>
 
       <MockUserSwitcher />

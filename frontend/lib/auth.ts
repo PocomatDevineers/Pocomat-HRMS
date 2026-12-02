@@ -1,4 +1,5 @@
 import type { SessionUser, UserRole } from "@/types/auth";
+import type { UserProfile } from "@/types/profile";
 
 /* ------------------------------------------------------------------ */
 /* Real session (saved by the login page)                              */
@@ -10,13 +11,13 @@ export type AuthUser = {
   employee_id: string;
   role: UserRole;
   full_name: string;
-  is_approver?: boolean;          // optional: set it after login if the backend tells you
-  must_change_password?: boolean; // optional
+  is_approver?: boolean;          // true for admin or active department manager
+  must_change_password?: boolean; // true until user changes temporary password
   access: string;                 // JWT access token
   refresh: string;                // JWT refresh token
 };
 
-const AUTH_KEY = "pocomat_auth";
+export const AUTH_KEY = "pocomat_auth";
 const MOCK_USER_STORAGE_KEY = "mock-current-user";
 const SESSION_EVENT = "pocomat:session-change";
 
@@ -34,6 +35,7 @@ function notifySessionChange() {
 }
 
 export function saveAuth(user: AuthUser): void {
+  if (typeof window === "undefined") return;
   window.localStorage.setItem(AUTH_KEY, JSON.stringify(user));
   notifySessionChange();
 }
@@ -48,8 +50,67 @@ export function getAuth(): AuthUser | null {
   }
 }
 
+export function updateAuthTokens(
+  access: string,
+  refresh: string,
+  mustChangePassword?: boolean,
+): void {
+  const current = getAuth();
+  if (!current) return;
+  saveAuth({
+    ...current,
+    access,
+    refresh,
+    ...(mustChangePassword !== undefined ? { must_change_password: mustChangePassword } : {}),
+  });
+}
+
+export function userProfileToAuthUser(
+  user: UserProfile,
+  tokens: { access: string; refresh: string; must_change_password?: boolean },
+): AuthUser {
+  const fullName =
+    [user.profile?.first_name, user.profile?.last_name].filter(Boolean).join(" ").trim() ||
+    user.email;
+  const isApprover =
+    user.role === "admin" ||
+    (user.departments ?? []).some((d) => d.is_manager && d.end_date === null);
+
+  return {
+    id: user.id,
+    email: user.email,
+    employee_id: user.employee_id,
+    role: user.role,
+    full_name: fullName,
+    is_approver: isApprover,
+    must_change_password: tokens.must_change_password ?? user.must_change_password,
+    access: tokens.access,
+    refresh: tokens.refresh,
+  };
+}
+
+export function syncAuthFromUserProfile(user: UserProfile): void {
+  const current = getAuth();
+  if (!current) return;
+  saveAuth(
+    userProfileToAuthUser(user, {
+      access: current.access,
+      refresh: current.refresh,
+      must_change_password: user.must_change_password,
+    }),
+  );
+}
+
 export function clearAuth(): void {
-  window.localStorage.removeItem(AUTH_KEY);
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(AUTH_KEY);
+    window.localStorage.removeItem("hrms_access_token");
+    window.localStorage.removeItem("access_token");
+    window.localStorage.removeItem("accessToken");
+  } catch {
+    // ignore
+  }
   notifySessionChange();
 }
 
@@ -127,7 +188,6 @@ export const MOCK_USERS = {
 
 type MockUserKey = keyof typeof MOCK_USERS;
 
-// hasOwnProperty, not `in`: `"toString" in obj` is true for inherited keys
 function isMockKey(value: string | null): value is MockUserKey {
   return value !== null && Object.prototype.hasOwnProperty.call(MOCK_USERS, value);
 }
@@ -188,9 +248,7 @@ export function getSessionUser(): SessionUser | null {
 }
 
 /**
- * Compatibility for older layouts that call getCurrentUser() directly.
- * Falls back to the mock employee when nobody is signed in.
- * TODO: remove once every layout uses the shared shell and useCurrentUser().
+ * Compatibility for components that call getCurrentUser() directly.
  */
 export function getCurrentUser(): SessionUser {
   return getSessionUser() ?? MOCK_USERS.employee;

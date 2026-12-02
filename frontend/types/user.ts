@@ -1,33 +1,26 @@
-// User management types
-// Mirrors backend: accounts/api/serializers.py
-
-// ── Enums ─────────────────────────────────────────────────────────────────────
+// User management types — mirrors backend accounts/api/serializers.py
 
 export type UserRole = "admin" | "employee" | "intern" | "student";
 
-// ── Department Summary (from user context) ────────────────────────────────────
-
 export interface UserDepartmentSummary {
   id: string;
-  name: string;
-  code: string;
+  department_id: string;
+  department_name: string;
+  department_code: string;
   is_manager: boolean;
-  joined_at: string;
+  start_date: string;
+  end_date: string | null;
 }
-
-// ── Employee Profile ──────────────────────────────────────────────────────────
 
 export interface EmployeeProfile {
-  designation: string;
+  first_name: string;
+  last_name: string;
   phone: string;
+  designation: string;
   join_date: string; // YYYY-MM-DD
-  birth_date: string | null;
-  address: string;
-  emergency_contact_name: string;
-  emergency_contact_phone: string;
+  end_date: string | null;
+  notes: string;
 }
-
-// ── User ──────────────────────────────────────────────────────────────────────
 
 /** Mirrors UserSerializer — GET /api/v1/users, /api/v1/me */
 export interface User {
@@ -35,18 +28,15 @@ export interface User {
   email: string;
   employee_id: string;
   role: UserRole;
-  first_name: string;
-  last_name: string;
   is_active: boolean;
   must_change_password: boolean;
   password_changed_at: string | null;
+  last_login: string | null;
   created_at: string;
   updated_at: string;
-  profile: EmployeeProfile;
+  profile: EmployeeProfile | null;
   departments: UserDepartmentSummary[];
 }
-
-// ── Paginated Response ────────────────────────────────────────────────────────
 
 export interface PaginatedUsers {
   count: number;
@@ -55,22 +45,18 @@ export interface PaginatedUsers {
   results: User[];
 }
 
-// ── Request Payloads ──────────────────────────────────────────────────────────
-
 /** POST /api/v1/users — UserCreateRequestSerializer */
 export interface CreateUserPayload {
   first_name: string;
   last_name: string;
-  role: UserRole;
-  designation: string;
+  role?: UserRole;
+  email?: string;
+  employee_id?: string;
   phone?: string;
+  designation?: string;
   join_date?: string; // YYYY-MM-DD
-  email?: string; // Optional, auto-generated if not provided
-  employee_id?: string; // Optional, auto-generated if not provided
-  birth_date?: string | null;
-  address?: string;
-  emergency_contact_name?: string;
-  emergency_contact_phone?: string;
+  end_date?: string | null;
+  notes?: string;
 }
 
 /** Response from POST /api/v1/users */
@@ -85,16 +71,15 @@ export interface UpdateUserPayload {
   role?: UserRole;
   first_name?: string;
   last_name?: string;
-  designation?: string;
   phone?: string;
-  birth_date?: string | null;
-  address?: string;
-  emergency_contact_name?: string;
-  emergency_contact_phone?: string;
-  reason?: string; // Required for role changes
+  designation?: string;
+  join_date?: string;
+  end_date?: string | null;
+  notes?: string;
+  reason?: string;
 }
 
-/** POST /api/v1/users/:id/activate or /deactivate */
+/** POST /api/v1/users/:id/activate, /deactivate, /reset-password */
 export interface UserActionPayload {
   reason?: string;
 }
@@ -105,15 +90,13 @@ export interface AdminResetPasswordResponse {
   temporary_password: string;
 }
 
-// ── Filter Params ─────────────────────────────────────────────────────────────
-
 /** Mirrors UserFilter */
 export interface UserFilterParams {
   role?: UserRole;
   department?: string; // UUID
-  search?: string; // searches first_name, last_name, email, employee_id
+  search?: string;
   is_active?: boolean;
-  ordering?: string; // employee_id | email | role | created_at (prefix - for desc)
+  ordering?: string; // employee_id | email | role | created_at | is_active
   page?: number;
   page_size?: number;
 }

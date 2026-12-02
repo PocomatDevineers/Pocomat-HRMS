@@ -1,52 +1,34 @@
-// Profile API service
-// Backend routes:
-//   GET  /api/me               → returns full UserSerializer (user + profile + departments)
-//   PATCH /api/users/:id       → updates profile fields
+import { api } from "@/lib/api";
+import { isMockMode, syncAuthFromUserProfile } from "@/lib/auth";
+import { mockUserProfile } from "@/mocks/profileMockApi";
+import type { UserProfile } from "@/types/profile";
 
-import type { UpdateProfilePayload, UserProfile } from '@/types/profile'
+export interface SelfUpdateProfilePayload {
+  first_name?: string;
+  last_name?: string;
+  phone?: string;
+}
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000/api'
-
-function authHeaders(token: string): HeadersInit {
-  return {
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${token}`,
+export async function getMyProfile(): Promise<UserProfile> {
+  if (isMockMode()) {
+    return mockUserProfile;
   }
+  const user = await api<UserProfile>("/me");
+  syncAuthFromUserProfile(user);
+  return user;
 }
 
-async function handleResponse<T>(res: Response): Promise<T> {
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    throw new Error(body?.detail ?? body?.message ?? `HTTP ${res.status}`)
+export async function updateMyProfile(payload: SelfUpdateProfilePayload): Promise<UserProfile> {
+  if (isMockMode()) {
+    return {
+      ...mockUserProfile,
+      profile: mockUserProfile.profile ? { ...mockUserProfile.profile, ...payload } : null,
+    };
   }
-  return res.json() as Promise<T>
-}
-
-/**
- * GET /api/me
- * Returns the currently authenticated user with profile + department memberships.
- */
-export async function getMyProfile(token: string): Promise<UserProfile> {
-  const res = await fetch(`${BASE_URL}/me`, {
-    headers: authHeaders(token),
-  })
-  return handleResponse<UserProfile>(res)
-}
-
-/**
- * PATCH /api/users/:id
- * Partially updates the user's profile fields.
- * Admin only for role/email changes; employees can update their own profile fields.
- */
-export async function updateMyProfile(
-  token: string,
-  userId: string,
-  payload: UpdateProfilePayload,
-): Promise<UserProfile> {
-  const res = await fetch(`${BASE_URL}/users/${userId}`, {
-    method: 'PATCH',
-    headers: authHeaders(token),
-    body: JSON.stringify(payload),
-  })
-  return handleResponse<UserProfile>(res)
+  const updated = await api<UserProfile>("/me", {
+    method: "PATCH",
+    body: payload,
+  });
+  syncAuthFromUserProfile(updated);
+  return updated;
 }

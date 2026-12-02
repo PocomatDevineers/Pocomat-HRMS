@@ -1,17 +1,20 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogFooter,
 } from "@/components/ui/dialog";
-import { createEmployee, getDepartments } from "@/mocks/employeeMockApi";
-import type { Department } from "@/types/employee";
-
-// ─── Types ────────────────────────────────────────────────────────────────────
+import { isMockMode } from "@/lib/auth";
+import { getErrorMessage, mapFieldErrors } from "@/lib/errorHelpers";
+import { createEmployee, getDepartments as getMockDepartments } from "@/mocks/employeeMockApi";
+import { departmentService } from "@/services/departmentService";
+import { userService } from "@/services/userService";
+import type { Department, UserRole } from "@/types/employee";
 
 type FormData = {
   first_name: string;
@@ -20,7 +23,7 @@ type FormData = {
   phone: string;
   designation: string;
   department_id: string;
-  role: "employee" | "admin" | "intern"
+  role: UserRole;
   join_date: string;
   notes: string;
 };
@@ -33,11 +36,9 @@ const EMPTY_FORM: FormData = {
   designation: "",
   department_id: "",
   role: "employee",
-  join_date: new Date().toISOString().split("T")[0],
+  join_date: "",
   notes: "",
 };
-
-// ─── Field wrapper ────────────────────────────────────────────────────────────
 
 function Field({
   label,
@@ -54,7 +55,7 @@ function Field({
     <div className="flex flex-col gap-1">
       <label className="text-xs font-medium text-foreground">
         {label}
-        {required && <span className="text-red-500 ml-0.5">*</span>}
+        {required && <span className="ml-0.5 text-red-500">*</span>}
       </label>
       {children}
       {error && <p className="text-xs text-red-500">{error}</p>}
@@ -64,8 +65,6 @@ function Field({
 
 const inputClass =
   "w-full px-3 py-2 text-sm border border-border rounded-lg bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring";
-
-// ─── Main Component ───────────────────────────────────────────────────────────
 
 type Props = {
   open: boolean;
@@ -77,25 +76,33 @@ export default function AddEmployeeModal({ open, onClose, onSuccess }: Props) {
   const [form, setForm] = useState<FormData>(EMPTY_FORM);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [loading, setLoading] = useState(false);
+  const [submitError, setSubmitError] = useState("");
   const [errors, setErrors] = useState<Partial<Record<keyof FormData, string>>>({});
 
   useEffect(() => {
-    getDepartments().then(setDepartments);
-  }, []);
+    if (!open) return;
+    const todayIso = new Date().toISOString().split("T")[0];
+    setForm({ ...EMPTY_FORM, join_date: todayIso });
+    setErrors({});
+    setSubmitError("");
 
-  useEffect(() => {
-    if (open) {
-      setForm(EMPTY_FORM);
-      setErrors({});
+    if (isMockMode()) {
+      getMockDepartments().then(setDepartments);
+    } else {
+      departmentService
+        .getDepartments({ is_active: true, page_size: 100 })
+        .then((res) => setDepartments(res.results))
+        .catch(() => setDepartments([]));
     }
   }, [open]);
 
   function handleChange(
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
   ) {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
     setErrors((prev) => ({ ...prev, [name]: "" }));
+    setSubmitError("");
   }
 
   function validate(): boolean {
@@ -111,34 +118,81 @@ export default function AddEmployeeModal({ open, onClose, onSuccess }: Props) {
     e.preventDefault();
     if (!validate()) return;
     setLoading(true);
+    setSubmitError("");
     try {
-      const result = await createEmployee({
+      if (isMockMode()) {
+        const result = await createEmployee({
+          first_name: form.first_name.trim(),
+          last_name: form.last_name.trim(),
+          email: form.email.trim() || undefined,
+          phone: form.phone.trim(),
+          designation: form.designation.trim(),
+          role: form.role,
+          join_date: form.join_date || undefined,
+          notes: form.notes.trim(),
+        });
+        onSuccess(result.temporary_password);
+        onClose();
+        return;
+      }
+
+      const result = await userService.createUser({
         first_name: form.first_name.trim(),
         last_name: form.last_name.trim(),
         email: form.email.trim() || undefined,
         phone: form.phone.trim(),
         designation: form.designation.trim(),
         role: form.role,
-        join_date: form.join_date,
+        join_date: form.join_date || undefined,
         notes: form.notes.trim(),
       });
+
+      if (form.department_id) {
+        try {
+          await departmentService.addDepartmentMember(form.department_id, {
+            user_id: result.user.id,
+            is_manager: false,
+            start_date: form.join_date || undefined,
+          });
+        } catch (deptErr) {
+          toast.warning(
+            `User created, but assigning department failed: ${getErrorMessage(deptErr)}`,
+          );
+        }
+      }
+
       onSuccess(result.temporary_password);
       onClose();
+    } catch (err) {
+      const mapped = mapFieldErrors(err);
+      if (mapped) {
+        setErrors((prev) => ({ ...prev, ...mapped }));
+      }
+      setSubmitError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (!o) onClose();
+      }}
+    >
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Add New Employee</DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4 py-2">
+          {submitError ? (
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              {submitError}
+            </div>
+          ) : null}
 
-          {/* Name row */}
           <div className="grid grid-cols-2 gap-3">
             <Field label="First Name" required error={errors.first_name}>
               <input
@@ -160,8 +214,7 @@ export default function AddEmployeeModal({ open, onClose, onSuccess }: Props) {
             </Field>
           </div>
 
-          {/* Email */}
-          <Field label="Email">
+          <Field label="Email" error={errors.email}>
             <input
               name="email"
               type="email"
@@ -172,18 +225,16 @@ export default function AddEmployeeModal({ open, onClose, onSuccess }: Props) {
             />
           </Field>
 
-          {/* Phone */}
-          <Field label="Phone">
+          <Field label="Phone" error={errors.phone}>
             <input
               name="phone"
               value={form.phone}
               onChange={handleChange}
-              placeholder="e.g. 9800000000"
+              placeholder="e.g. +977-9800000000"
               className={inputClass}
             />
           </Field>
 
-          {/* Position */}
           <Field label="Position" required error={errors.designation}>
             <input
               name="designation"
@@ -194,7 +245,6 @@ export default function AddEmployeeModal({ open, onClose, onSuccess }: Props) {
             />
           </Field>
 
-          {/* Department + Role */}
           <div className="grid grid-cols-2 gap-3">
             <Field label="Department">
               <select
@@ -205,26 +255,23 @@ export default function AddEmployeeModal({ open, onClose, onSuccess }: Props) {
               >
                 <option value="">Select department</option>
                 {departments.map((d) => (
-                  <option key={d.id} value={d.id}>{d.name}</option>
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
                 ))}
               </select>
             </Field>
             <Field label="Role">
-              <select
-                name="role"
-                value={form.role}
-                onChange={handleChange}
-                className={inputClass}
-              >
+              <select name="role" value={form.role} onChange={handleChange} className={inputClass}>
                 <option value="employee">Employee</option>
-                <option value="admin">Admin</option>
                 <option value="intern">Intern</option>
+                <option value="student">Student</option>
+                <option value="admin">Admin</option>
               </select>
             </Field>
           </div>
 
-          {/* Join Date */}
-          <Field label="Join Date">
+          <Field label="Join Date" error={errors.join_date}>
             <input
               name="join_date"
               type="date"
@@ -234,7 +281,6 @@ export default function AddEmployeeModal({ open, onClose, onSuccess }: Props) {
             />
           </Field>
 
-          {/* Notes */}
           <Field label="Notes">
             <textarea
               name="notes"
@@ -250,19 +296,18 @@ export default function AddEmployeeModal({ open, onClose, onSuccess }: Props) {
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-muted-foreground border border-border rounded-lg hover:bg-muted transition-colors"
+              className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="px-4 py-2 text-sm font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+              className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
             >
               {loading ? "Creating..." : "Create Employee"}
             </button>
           </DialogFooter>
-
         </form>
       </DialogContent>
     </Dialog>

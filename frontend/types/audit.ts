@@ -15,8 +15,8 @@ export interface AuditLog {
   action: string; // e.g., "account.created", "account.role_changed", "leave.approved"
   target_type: string; // e.g., "User", "LeaveRequest", "Project"
   target_id: string;
-  before: Record<string, any> | null;
-  after: Record<string, any> | null;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
   reason: string;
   ip_address: string | null;
   created_at: string;

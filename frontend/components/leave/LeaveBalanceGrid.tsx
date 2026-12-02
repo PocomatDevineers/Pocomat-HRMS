@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { addMonths, format, subMonths } from "date-fns";
 import { CalendarOff } from "lucide-react";
-
 import { LeaveBalanceCard } from "@/components/leave/LeaveBalanceCard";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { ErrorState } from "@/components/shared/ErrorState";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Select,
@@ -12,8 +14,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { EmptyState } from "@/components/shared/EmptyState";
-import { ErrorState } from "@/components/shared/ErrorState";
 import { useMyBalance } from "@/hooks/useMyBalance";
 import { getErrorMessage } from "@/lib/errorHelpers";
 
@@ -21,28 +21,21 @@ interface LeaveBalanceGridProps {
   className?: string;
 }
 
-// Selectable years: two back, one ahead. Change here if the company needs more.
-const YEARS_BACK = 2;
-const YEARS_AHEAD = 1;
+const MONTHS_BACK = 5;
+const MONTHS_AHEAD = 2;
 
-/**
- * Grid wrapper for the current user's leave balances with a year selector.
- * Shows only leave types where tracksBalance is true.
- * Includes skeleton, empty and error states.
- */
 export function LeaveBalanceGrid({ className = "" }: LeaveBalanceGridProps) {
-  const [currentYear, setCurrentYear] = useState<number | null>(null);
-  const [selectedYear, setSelectedYear] = useState<number | null>(null);
+  const [baseDate, setBaseDate] = useState<Date | null>(null);
+  const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
 
   useEffect(() => {
-    const year = new Date().getFullYear();
-    setCurrentYear(year);
-    setSelectedYear(year);
+    const now = new Date();
+    setBaseDate(now);
+    setSelectedMonth(format(now, "yyyy-MM"));
   }, []);
 
-  const { data: balances, loading, error, reload } = useMyBalance(selectedYear ?? undefined);
+  const { data: balances, loading, error, reload } = useMyBalance(selectedMonth ?? undefined);
 
-  // `error` is typed unknown, so use a boolean rather than `error && ...`
   const hasError = error != null;
 
   const trackedBalances = useMemo(
@@ -51,34 +44,34 @@ export function LeaveBalanceGrid({ className = "" }: LeaveBalanceGridProps) {
   );
   const hasCards = trackedBalances.length > 0;
 
-  const yearItems = useMemo(() => {
-    if (!currentYear) return [];
-    return Array.from(
-      { length: YEARS_BACK + YEARS_AHEAD + 1 },
-      (_, i) => currentYear - YEARS_BACK + i,
-    ).map((year) => ({ value: String(year), label: String(year) }));
-  }, [currentYear]);
+  const monthItems = useMemo(() => {
+    if (!baseDate) return [];
+    const items: Array<{ value: string; label: string }> = [];
+    for (let offset = -MONTHS_BACK; offset <= MONTHS_AHEAD; offset++) {
+      const d = offset < 0 ? subMonths(baseDate, -offset) : addMonths(baseDate, offset);
+      items.push({ value: format(d, "yyyy-MM"), label: format(d, "MMM yyyy") });
+    }
+    return items;
+  }, [baseDate]);
 
-  // Base UI Select can send null when nothing is selected, so ignore it
-  const handleYearChange = useCallback((value: string | null) => {
-    if (value) setSelectedYear(Number(value));
+  const handleMonthChange = useCallback((value: string | null) => {
+    if (value) setSelectedMonth(value);
   }, []);
 
   return (
     <div className={className}>
-      {/* Header with year selector */}
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h3 className="text-sm font-medium text-muted-foreground">Leave balances</h3>
+        <h3 className="text-sm font-medium text-muted-foreground">Monthly leave balances</h3>
         <Select
-          items={yearItems}
-          value={selectedYear ? String(selectedYear) : null}
-          onValueChange={handleYearChange}
+          items={monthItems}
+          value={selectedMonth}
+          onValueChange={handleMonthChange}
         >
-          <SelectTrigger className="w-30" aria-label="Select year">
-            <SelectValue />
+          <SelectTrigger className="w-36" aria-label="Select month">
+            <SelectValue placeholder="Current month" />
           </SelectTrigger>
           <SelectContent>
-            {yearItems.map((item) => (
+            {monthItems.map((item) => (
               <SelectItem key={item.value} value={item.value}>
                 {item.label}
               </SelectItem>
@@ -87,8 +80,7 @@ export function LeaveBalanceGrid({ className = "" }: LeaveBalanceGridProps) {
         </Select>
       </div>
 
-      {/* Loading skeleton: first load only; on a year change the old cards stay, dimmed */}
-      {loading && !hasCards && !hasError && (
+      {loading && !hasCards && !hasError ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true">
           {Array.from({ length: 3 }).map((_, i) => (
             <Card key={i} className="animate-pulse">
@@ -105,24 +97,21 @@ export function LeaveBalanceGrid({ className = "" }: LeaveBalanceGridProps) {
             </Card>
           ))}
         </div>
-      )}
+      ) : null}
 
-      {/* Error state */}
-      {hasError && !loading && (
+      {hasError && !loading ? (
         <ErrorState error={error} message={getErrorMessage(error)} onRetry={reload} />
-      )}
+      ) : null}
 
-      {/* Empty state: `icon` takes the component itself, not a rendered element */}
-      {!loading && !hasError && !hasCards && (
+      {!loading && !hasError && !hasCards ? (
         <EmptyState
           icon={CalendarOff}
-          message={`No tracked leave balances for ${selectedYear ?? "this year"}`}
-          description="Leave balances are allocated by an administrator."
+          message={`No tracked leave balances for ${selectedMonth ?? "this month"}`}
+          description="Monthly leave balances are allocated automatically for active staff."
         />
-      )}
+      ) : null}
 
-      {/* Balance cards */}
-      {!hasError && hasCards && (
+      {!hasError && hasCards ? (
         <div
           className={`grid gap-4 sm:grid-cols-2 xl:grid-cols-3 ${loading ? "opacity-60" : ""}`}
           aria-busy={loading}
@@ -131,7 +120,7 @@ export function LeaveBalanceGrid({ className = "" }: LeaveBalanceGridProps) {
             <LeaveBalanceCard key={balance.id} balance={balance} />
           ))}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

@@ -6,7 +6,7 @@ interface ErrorStateProps {
   /**
    * The error object (ApiError, Error, or unknown)
    */
-  error: unknown;
+  error?: unknown;
   /**
    * Optional retry function
    */

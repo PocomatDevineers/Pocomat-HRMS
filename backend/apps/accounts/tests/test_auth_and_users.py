@@ -471,3 +471,35 @@ class TestRateLimiting:
             rec.levelno == logging.WARNING and "ConnectionError" in rec.getMessage()
             for rec in caplog.records
         )
+
+
+@pytest.mark.django_db
+class TestSelfProfileUpdate:
+    def test_patch_me_updates_own_profile_and_audits(self, auth_client):
+        user = create_user(first_name="Old", last_name="Name", phone="111", designation="Dev")
+        client = auth_client(user)
+
+        resp = client.patch(
+            "/api/v1/me",
+            {"first_name": "New", "last_name": "Person", "phone": "+977-9800000099"},
+            format="json",
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["profile"]["first_name"] == "New"
+        assert body["profile"]["last_name"] == "Person"
+        assert body["profile"]["phone"] == "+977-9800000099"
+        assert body["profile"]["designation"] == "Dev"
+        assert AuditLog.objects.filter(
+            action="account.profile_updated",
+            target_type="User",
+            target_id=str(user.id),
+            actor=user,
+        ).exists()
+
+    def test_patch_me_blocked_while_must_change_password(self, auth_client):
+        user = create_user(must_change_password=True)
+        client = auth_client(user)
+        resp = client.patch("/api/v1/me", {"first_name": "Blocked"}, format="json")
+        assert resp.status_code == 403
+        assert resp.json()["error"]["code"] == "password_change_required"

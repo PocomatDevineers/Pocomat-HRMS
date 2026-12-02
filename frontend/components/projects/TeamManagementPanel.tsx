@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { UserPlus, UserMinus, Users, Shield, User as UserIcon, Mail, Loader2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Loader2, Mail, Shield, User as UserIcon, UserMinus, UserPlus, Users } from "lucide-react";
+import { ProjectMemberBadge } from "@/components/projects/ProjectMemberBadge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -10,7 +12,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -19,12 +20,25 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Card } from "@/components/ui/card";
-import { ProjectMemberBadge } from "@/components/projects/ProjectMemberBadge";
-import { canManageProjectMembers } from "@/lib/projectAccess";
+import { isMockMode } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
+import { canManageProjectMembers } from "@/lib/projectAccess";
+import { userService } from "@/services/userService";
 import type { SessionUser } from "@/types/auth";
-import type { Project, MyProject, ProjectMember, ProjectMemberRole } from "@/types/project";
+import type { MyProject, Project, ProjectMember, ProjectMemberRole } from "@/types/project";
+
+interface UserOption {
+  id: string;
+  name: string;
+  email: string;
+  employeeId: string;
+}
+
+const MOCK_AVAILABLE_USERS: UserOption[] = [
+  { id: "10000000-0000-0000-0000-000000000001", name: "Sneha Gurung", email: "sneha.gurung@pocomat.com", employeeId: "EMP0001" },
+  { id: "10000000-0000-0000-0000-000000000002", name: "Anish Raman", email: "anish.raman@pocomat.com", employeeId: "EMP0002" },
+  { id: "10000000-0000-0000-0000-000000000003", name: "Rajesh Thapa", email: "rajesh.thapa@pocomat.com", employeeId: "EMP0003" },
+];
 
 interface Props {
   project: MyProject | Project;
@@ -35,29 +49,80 @@ interface Props {
   onRemoveMember: (userId: string) => Promise<void>;
 }
 
-// Mock users for demo - in real app, would fetch from API
-const AVAILABLE_USERS = [
-  { id: "10000000-0000-0000-0000-000000000001", name: "Sneha Gurung", email: "sneha.gurung@pocomat.com", employeeId: "EMP0001" },
-  { id: "10000000-0000-0000-0000-000000000002", name: "Anish Raman", email: "anish.raman@pocomat.com", employeeId: "EMP0002" },
-  { id: "10000000-0000-0000-0000-000000000003", name: "Rajesh Thapa", email: "rajesh.thapa@pocomat.com", employeeId: "EMP0003" },
-];
-
-export function TeamManagementPanel({ project, members, currentUser, loading = false, onAddMember, onRemoveMember }: Props) {
+export function TeamManagementPanel({
+  project,
+  members,
+  currentUser,
+  loading = false,
+  onAddMember,
+  onRemoveMember,
+}: Props) {
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState("");
   const [selectedRole, setSelectedRole] = useState<ProjectMemberRole>("member");
   const [addPending, setAddPending] = useState(false);
   const [removePending, setRemovePending] = useState<string | null>(null);
+  const [allUsers, setAllUsers] = useState<UserOption[]>([]);
+  const [usersLoading, setUsersLoading] = useState(false);
 
-  const canManage = canManageProjectMembers(currentUser, project);
-  
-  // Filter out users who are already members
-  const memberUserIds = new Set(members.map(m => m.user.id));
-  const availableUsers = AVAILABLE_USERS.filter(u => !memberUserIds.has(u.id));
+  const isLeadFromMembers = members.some(
+    (m) => m.user.id === currentUser.id && m.role_in_project === "lead" && m.is_active,
+  );
+  const canManage = canManageProjectMembers(currentUser, project) || isLeadFromMembers;
+
+  useEffect(() => {
+    if (!addDialogOpen || !canManage) return;
+    if (isMockMode()) {
+      setAllUsers(MOCK_AVAILABLE_USERS);
+      return;
+    }
+    let active = true;
+    setUsersLoading(true);
+    userService
+      .getUsers({ is_active: true, page_size: 100 })
+      .then((res) => {
+        if (!active) return;
+        setAllUsers(
+          res.results.map((u) => ({
+            id: u.id,
+            name:
+              [u.profile?.first_name, u.profile?.last_name].filter(Boolean).join(" ").trim() ||
+              u.email,
+            email: u.email,
+            employeeId: u.employee_id,
+          })),
+        );
+      })
+      .catch(() => {
+        if (active) setAllUsers([]);
+      })
+      .finally(() => {
+        if (active) setUsersLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [addDialogOpen, canManage]);
+
+  const memberUserIds = useMemo(() => new Set(members.map((m) => m.user.id)), [members]);
+  const availableUsers = useMemo(
+    () => allUsers.filter((u) => !memberUserIds.has(u.id)),
+    [allUsers, memberUserIds],
+  );
+  const userSelectItems = useMemo(
+    () => availableUsers.map((u) => ({ value: u.id, label: `${u.name} (${u.employeeId})` })),
+    [availableUsers],
+  );
+  const roleItems = useMemo(
+    () => [
+      { value: "member", label: "Member" },
+      { value: "lead", label: "Lead" },
+    ],
+    [],
+  );
 
   async function handleAddMember() {
     if (!selectedUserId) return;
-    
     setAddPending(true);
     try {
       await onAddMember(selectedUserId, selectedRole);
@@ -71,7 +136,6 @@ export function TeamManagementPanel({ project, members, currentUser, loading = f
 
   async function handleRemoveMember(userId: string, userName: string) {
     if (!confirm(`Remove ${userName} from the project team?`)) return;
-    
     setRemovePending(userId);
     try {
       await onRemoveMember(userId);
@@ -93,12 +157,12 @@ export function TeamManagementPanel({ project, members, currentUser, loading = f
           </span>
         </div>
 
-        {canManage && (
+        {canManage ? (
           <Button size="sm" onClick={() => setAddDialogOpen(true)}>
             <UserPlus className="mr-2 h-4 w-4" />
             Add Member
           </Button>
-        )}
+        ) : null}
       </div>
 
       {loading ? (
@@ -109,18 +173,26 @@ export function TeamManagementPanel({ project, members, currentUser, loading = f
         <div className="rounded-lg border border-dashed border-border bg-muted/30 py-8 text-center">
           <Users className="mx-auto mb-2 h-8 w-8 text-muted-foreground" />
           <p className="text-sm text-muted-foreground">No team members yet</p>
-          {canManage && (
-            <Button size="sm" variant="outline" className="mt-3" onClick={() => setAddDialogOpen(true)}>
+          {canManage ? (
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-3"
+              onClick={() => setAddDialogOpen(true)}
+            >
               <UserPlus className="mr-2 h-4 w-4" />
               Add First Member
             </Button>
-          )}
+          ) : null}
         </div>
       ) : (
         <div className="space-y-3">
           {members.map((member) => {
             const isCurrentUser = member.user.id === currentUser.id;
             const isPending = removePending === member.user.id;
+            const fullName =
+              [member.user.first_name, member.user.last_name].filter(Boolean).join(" ").trim() ||
+              member.user.email;
 
             return (
               <div
@@ -135,12 +207,10 @@ export function TeamManagementPanel({ project, members, currentUser, loading = f
                     {member.user.last_name?.[0] || ""}
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="text-sm font-medium">
-                        {member.user.first_name} {member.user.last_name}
-                        {isCurrentUser && <span className="text-xs text-muted-foreground">(You)</span>}
-                      </p>
-                    </div>
+                    <p className="text-sm font-medium">
+                      {fullName}
+                      {isCurrentUser && <span className="ml-1 text-xs text-muted-foreground">(You)</span>}
+                    </p>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       <span className="flex items-center gap-1">
                         <Mail className="h-3 w-3" />
@@ -155,11 +225,11 @@ export function TeamManagementPanel({ project, members, currentUser, loading = f
 
                 <div className="flex items-center gap-2">
                   <ProjectMemberBadge role={member.role_in_project} />
-                  {canManage && !isCurrentUser && (
+                  {canManage && !isCurrentUser ? (
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => handleRemoveMember(member.user.id, `${member.user.first_name} ${member.user.last_name}`)}
+                      onClick={() => handleRemoveMember(member.user.id, fullName)}
                       disabled={isPending}
                     >
                       {isPending ? (
@@ -168,7 +238,7 @@ export function TeamManagementPanel({ project, members, currentUser, loading = f
                         <UserMinus className="h-4 w-4" />
                       )}
                     </Button>
-                  )}
+                  ) : null}
                 </div>
               </div>
             );
@@ -176,7 +246,6 @@ export function TeamManagementPanel({ project, members, currentUser, loading = f
         </div>
       )}
 
-      {/* Add Member Dialog */}
       <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
@@ -193,20 +262,26 @@ export function TeamManagementPanel({ project, members, currentUser, loading = f
               </Label>
               <div className="relative">
                 <UserIcon className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Select value={selectedUserId} onValueChange={(value) => setSelectedUserId(value ?? "")}>
+                <Select
+                  items={userSelectItems}
+                  value={selectedUserId || null}
+                  onValueChange={(value) => setSelectedUserId(value ?? "")}
+                  disabled={usersLoading}
+                >
                   <SelectTrigger id="add-user" className="h-11 pl-9 sm:h-10">
-                    <SelectValue placeholder="Select a user" />
+                    <SelectValue
+                      placeholder={usersLoading ? "Loading users..." : "Select a user"}
+                    />
                   </SelectTrigger>
                   <SelectContent>
                     {availableUsers.length === 0 ? (
-                      <div className="p-2 text-sm text-muted-foreground">All users are already members</div>
+                      <div className="p-2 text-sm text-muted-foreground">
+                        {usersLoading ? "Loading..." : "No eligible users available"}
+                      </div>
                     ) : (
                       availableUsers.map((user) => (
                         <SelectItem key={user.id} value={user.id}>
-                          <div>
-                            <p className="font-medium">{user.name}</p>
-                            <p className="text-xs text-muted-foreground">{user.email}</p>
-                          </div>
+                          {user.name} ({user.employeeId})
                         </SelectItem>
                       ))
                     )}
@@ -221,34 +296,20 @@ export function TeamManagementPanel({ project, members, currentUser, loading = f
               </Label>
               <div className="relative">
                 <Shield className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Select value={selectedRole} onValueChange={(value) => setSelectedRole(value as ProjectMemberRole)}>
+                <Select
+                  items={roleItems}
+                  value={selectedRole}
+                  onValueChange={(value) => setSelectedRole((value as ProjectMemberRole) || "member")}
+                >
                   <SelectTrigger id="add-role" className="h-11 pl-9 sm:h-10">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="member">
-                      <div>
-                        <p className="font-medium">Member</p>
-                        <p className="text-xs text-muted-foreground">Regular team member</p>
-                      </div>
-                    </SelectItem>
-                    <SelectItem value="lead">
-                      <div>
-                        <p className="font-medium">Lead</p>
-                        <p className="text-xs text-muted-foreground">Can manage the project and team</p>
-                      </div>
-                    </SelectItem>
+                    <SelectItem value="member">Member</SelectItem>
+                    <SelectItem value="lead">Lead</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-            </div>
-
-            <div className="rounded-lg border border-primary/20 bg-secondary/40 p-3 text-sm text-muted-foreground">
-              <p className="mb-1 font-medium text-foreground">About roles:</p>
-              <ul className="space-y-1 text-xs">
-                <li>• <strong>Members</strong> can view the project and complete assigned tasks</li>
-                <li>• <strong>Leads</strong> can also manage team members and assign tasks</li>
-              </ul>
             </div>
           </div>
 

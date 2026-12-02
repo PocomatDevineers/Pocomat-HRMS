@@ -4,20 +4,10 @@ import { leaveService } from "@/services/leaveService";
 import type { LeaveBalance } from "@/types/leave";
 
 /**
- * Hook to fetch the current user's leave balances for a specific year.
- * Defaults to the current leave year if not specified.
- * 
- * @param year - Leave year (optional, defaults to current leave year)
- * 
- * @example
- * ```tsx
- * const { data: balances, loading, error, reload } = useMyBalance(2024);
- * ```
+ * Fetch the current user's monthly leave balances.
+ * @param month Optional YYYY-MM string (defaults to current business month on backend).
  */
-export function useMyBalance(year?: number) {
-  const fetchBalances = useCallback(
-    () => leaveService.getMyBalances(year),
-    [year]
-  );
+export function useMyBalance(month?: string) {
+  const fetchBalances = useCallback(() => leaveService.getMyBalances(month), [month]);
   return useAsync<LeaveBalance[]>(fetchBalances);
 }

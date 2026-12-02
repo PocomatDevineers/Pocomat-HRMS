@@ -1,149 +1,168 @@
-import Link from 'next/link'
-import { notFound } from 'next/navigation'
-import { mockDepartments, mockMemberships } from '@/mocks/departmentMockApi'
+"use client";
 
-export const instant = false
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { ErrorState } from "@/components/shared/ErrorState";
+import { getErrorMessage } from "@/lib/errorHelpers";
+import { departmentService } from "@/services/departmentService";
+import type { Department, DepartmentMembership } from "@/types/department";
 
 const AVATAR_BG = [
-  'bg-primary',
-  'bg-emerald-500',
-  'bg-teal-600',
-  'bg-green-700',
-  'bg-emerald-700',
-  'bg-teal-500',
-  'bg-green-600',
-]
+  "bg-primary",
+  "bg-emerald-500",
+  "bg-teal-600",
+  "bg-green-700",
+  "bg-emerald-700",
+  "bg-teal-500",
+  "bg-green-600",
+];
+
 function avatarBg(s: string) {
-  let h = 0; for (const c of s) h = c.charCodeAt(0) + ((h << 5) - h)
-  return AVATAR_BG[Math.abs(h) % AVATAR_BG.length]
+  let h = 0;
+  for (const c of s) h = c.charCodeAt(0) + ((h << 5) - h);
+  return AVATAR_BG[Math.abs(h) % AVATAR_BG.length];
 }
-function initials(a: string, b: string) { return `${a[0] ?? ''}${b[0] ?? ''}`.toUpperCase() }
 
-export default async function EmployeeDetailPage(
-  props: PageProps<'/employee/department/[id]/members/[memberId]'>,
-) {
-  const { id, memberId } = await props.params
+function initials(a: string, b: string) {
+  return `${a[0] ?? ""}${b[0] ?? ""}`.toUpperCase() || "U";
+}
 
-  const dept = mockDepartments.find((d) => d.id === id)
-  if (!dept) notFound()
+export default function EmployeeDepartmentMemberDetailPage() {
+  const { id, memberId } = useParams<{ id: string; memberId: string }>();
+  const [dept, setDept] = useState<Department | null>(null);
+  const [membership, setMembership] = useState<DepartmentMembership | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const membership = mockMemberships.find((m) => m.id === memberId && m.department_id === id)
-  if (!membership) notFound()
+  useEffect(() => {
+    if (!id || !memberId) return;
+    let active = true;
+    async function load() {
+      try {
+        setLoading(true);
+        setError(null);
+        const [d, membersRes] = await Promise.all([
+          departmentService.getDepartment(id),
+          departmentService.getDepartmentMembers(id, { page_size: 100 }),
+        ]);
+        if (!active) return;
+        setDept(d);
+        const found = membersRes.results.find((m) => m.id === memberId) ?? null;
+        if (!found) setError("Member not found in this department.");
+        setMembership(found);
+      } catch (err) {
+        if (active) setError(getErrorMessage(err));
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    load();
+    return () => {
+      active = false;
+    };
+  }, [id, memberId]);
 
-  const u = membership.user
-  const bg = avatarBg(u.first_name)
+  if (loading) {
+    return <div className="p-6 text-sm text-muted-foreground">Loading member details...</div>;
+  }
+
+  if (error || !dept || !membership) {
+    return (
+      <div className="max-w-2xl p-6 md:p-8">
+        <ErrorState message={error || "Member not found"} />
+      </div>
+    );
+  }
+
+  const u = membership.user;
+  const bg = avatarBg(u.first_name || u.email);
 
   const details = [
-    { label: 'Employee ID',   value: u.employee_id },
-    { label: 'Email',         value: u.email },
-    { label: 'Role',          value: u.role },
-    { label: 'Department',    value: dept.name },
-    { label: 'Member Since',  value: membership.start_date },
-    { label: 'Position',      value: membership.is_manager ? 'Department Manager' : 'Team Member' },
-    { label: 'Account Status', value: u.is_active ? 'Active' : 'Inactive' },
-    { label: 'Membership',    value: membership.is_open ? 'Open' : 'Closed' },
-  ]
+    { label: "Employee ID", value: u.employee_id },
+    { label: "Email", value: u.email },
+    { label: "Role", value: u.role },
+    { label: "Department", value: dept.name },
+    { label: "Member Since", value: membership.start_date },
+    {
+      label: "Position",
+      value: membership.is_manager ? "Department Manager" : "Team Member",
+    },
+    { label: "Account Status", value: u.is_active ? "Active" : "Inactive" },
+    { label: "Membership", value: membership.is_open ? "Open" : "Closed" },
+  ];
 
   return (
-    <div className="p-6 md:p-8 max-w-2xl">
-
-      {/* Back */}
+    <div className="max-w-2xl p-6 md:p-8">
       <Link
         href={`/employee/department/${id}/members`}
-        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-primary mb-6 font-medium transition-colors"
+        className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-primary"
       >
-        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           <path d="M19 12H5M12 5l-7 7 7 7" />
         </svg>
-        Back to All Employees
+        Back to Members
       </Link>
 
-      {/* Profile card */}
-      <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm mb-5">
-
-        {/* Gradient banner */}
-        <div className={`bg-gradient-to-r from-primary to-emerald-500 h-24 relative`}>
+      <div className="mb-5 overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+        <div className="relative h-24 bg-gradient-to-r from-primary to-emerald-500">
           <div className="absolute -bottom-8 left-6">
-            <div className={`w-16 h-16 rounded-full ${bg} flex items-center justify-center text-white text-2xl font-extrabold ring-4 ring-card shadow-md`}>
+            <div
+              className={`flex h-16 w-16 items-center justify-center rounded-full ${bg} text-2xl font-extrabold text-white shadow-md ring-4 ring-card`}
+            >
               {initials(u.first_name, u.last_name)}
             </div>
           </div>
         </div>
 
-        {/* Name + badges */}
-        <div className="pt-12 px-6 pb-6">
+        <div className="px-6 pb-6 pt-12">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h1 className="text-xl font-extrabold text-foreground">
                 {u.first_name} {u.last_name}
               </h1>
-              <p className="text-sm text-muted-foreground mt-0.5">{u.email}</p>
+              <p className="mt-0.5 text-sm text-muted-foreground">{u.email}</p>
             </div>
-            <div className="flex flex-col items-end gap-1.5 shrink-0">
-              {membership.is_manager && (
-                <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-primary/10 text-primary text-xs font-bold">
+            <div className="flex shrink-0 flex-col items-end gap-1.5">
+              {membership.is_manager ? (
+                <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary">
                   Manager
                 </span>
-              )}
-              <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold ${
-                u.is_active
-                  ? 'bg-secondary text-primary border border-primary/20'
-                  : 'bg-red-100 text-red-600 border border-red-200'
-              }`}>
-                <span className={`w-1.5 h-1.5 rounded-full ${u.is_active ? 'bg-primary' : 'bg-red-400'}`} />
-                {u.is_active ? 'Active' : 'Inactive'}
+              ) : null}
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                  u.is_active
+                    ? "border border-primary/20 bg-secondary text-primary"
+                    : "border border-red-200 bg-red-100 text-red-600"
+                }`}
+              >
+                {u.is_active ? "Active" : "Inactive"}
               </span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Details grid */}
-      <div className="bg-card border border-border rounded-2xl p-6 shadow-sm mb-5">
-        <div className="flex items-center gap-2 mb-5">
-          <div className="w-1 h-5 rounded-full bg-primary" />
+      <div className="mb-5 rounded-2xl border border-border bg-card p-6 shadow-sm">
+        <div className="mb-5 flex items-center gap-2">
+          <div className="h-5 w-1 rounded-full bg-primary" />
           <h2 className="text-base font-bold text-foreground">Employee Details</h2>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {details.map(({ label, value }) => (
-            <div key={label} className="flex flex-col gap-1 p-3 rounded-xl bg-accent border border-border/50">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{label}</p>
-              <p className="text-sm font-semibold text-foreground capitalize">{value}</p>
+            <div
+              key={label}
+              className="flex flex-col gap-1 rounded-xl border border-border/50 bg-accent p-3"
+            >
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                {label}
+              </p>
+              <p className="text-sm font-semibold capitalize text-foreground">{value}</p>
             </div>
           ))}
         </div>
       </div>
-
-      {/* Department membership card */}
-      <div className="bg-card border border-border rounded-2xl p-6 shadow-sm">
-        <div className="flex items-center gap-2 mb-5">
-          <div className="w-1 h-5 rounded-full bg-primary" />
-          <h2 className="text-base font-bold text-foreground">Department Membership</h2>
-        </div>
-
-        <div className="flex items-center gap-4 p-4 rounded-xl bg-accent border border-border/50">
-          <div className="flex items-center justify-center w-12 h-12 rounded-xl bg-primary/10 shrink-0">
-            <svg className="w-6 h-6 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path d="M17 20h5v-2a4 4 0 00-5-3.87M9 20H4v-2a4 4 0 015-3.87M12 12a4 4 0 100-8 4 4 0 000 8z" />
-            </svg>
-          </div>
-          <div className="flex-1">
-            <p className="font-bold text-foreground">{dept.name}</p>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Joined {membership.start_date}
-              {membership.end_date ? ` · Left ${membership.end_date}` : ' · Currently active'}
-            </p>
-          </div>
-          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold ${
-            membership.is_open ? 'bg-secondary text-primary' : 'bg-muted text-muted-foreground'
-          }`}>
-            <span className={`w-1.5 h-1.5 rounded-full ${membership.is_open ? 'bg-primary' : 'bg-muted-foreground'}`} />
-            {membership.is_open ? 'Active' : 'Ended'}
-          </span>
-        </div>
-      </div>
-
     </div>
-  )
+  );
 }

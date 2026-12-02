@@ -1,7 +1,6 @@
-// TODO verify against LeaveRequest.status choices in the model
 export type LeaveStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+export type LeaveReasonCategory = "sick" | "travel" | "other";
 
-// TODO verify against LeaveDecisionChoice values (could be APPROVE/REJECT)
 export const DECISION_API = { APPROVE: "approved", REJECT: "rejected" } as const;
 export type DecisionApiValue = (typeof DECISION_API)[keyof typeof DECISION_API];
 
@@ -22,15 +21,31 @@ export interface LeaveType {
   isPaid: boolean;
   tracksBalance: boolean;
   requiresApproval: boolean;
+  monthlyAllowance?: number;
+  carriesOver?: boolean;
+  carryOverMaxDays?: number;
   isActive: boolean;
 }
 
 export interface LeaveDecision {
   id: string;
   decider: LeaveUser;
-  decision: string;        // uppercased by the mapper: "APPROVED" | "REJECTED"
+  decision: string; // uppercased by mapper: "APPROVED" | "REJECTED"
   comment: string;
   decidedAt: string;
+}
+
+export interface LeaveAllocation {
+  month: string; // "YYYY-MM"
+  days: number;
+}
+
+export interface LeaveDocument {
+  id: string;
+  originalName: string;
+  contentType: string;
+  sizeBytes: number;
+  createdAt: string;
 }
 
 export interface LeaveRequest {
@@ -40,12 +55,17 @@ export interface LeaveRequest {
   startDate: string; // yyyy-MM-dd
   endDate: string;
   isHalfDay: boolean;
+  reasonCategory: LeaveReasonCategory;
   reason: string;
+  proofRequired: boolean;
+  hasProof: boolean;
+  documentsCount?: number;
   status: LeaveStatus;
-  daysCount: number;       // backend-calculated, authoritative
+  daysCount: number; // backend-calculated, authoritative
   leaveYear: number;
+  allocations: LeaveAllocation[];
   decisions: LeaveDecision[];
-  latestRemarks?: string;  // newest non-empty decision comment
+  latestRemarks?: string; // newest non-empty decision comment
   createdAt: string;
   updatedAt: string;
 }
@@ -54,11 +74,15 @@ export interface LeaveBalance {
   id: string;
   user: LeaveUser;
   leaveType: LeaveType;
+  month: string; // "YYYY-MM"
+  periodStart: string; // "YYYY-MM-01"
   year: number;
+  monthlyAllowance: number;
+  carriedInDays: number;
   allocatedDays: number;
   usedDays: number;
   pendingDays: number;
-  remainingDays: number;   // backend-calculated: allocated - used - pending
+  remainingDays: number; // backend-calculated: allocated - used - pending
 }
 
 export interface Holiday {
@@ -81,8 +105,9 @@ export interface LeaveListParams {
   leaveTypeId?: string;
   userId?: string;
   departmentId?: string;
-  from?: string;            // date_from
-  to?: string;              // date_to
+  from?: string; // date_from
+  to?: string; // date_to
+  month?: string; // YYYY-MM
   year?: number;
 }
 
@@ -91,7 +116,8 @@ export interface CreateLeavePayload {
   startDate: string;
   endDate: string;
   isHalfDay: boolean;
+  reasonCategory: LeaveReasonCategory;
   reason: string;
 }
 
-export type UserRole = "EMPLOYEE" | "ADMIN"; // TODO map from accounts.UserRole
+export type UserRole = "EMPLOYEE" | "ADMIN";

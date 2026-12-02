@@ -43,7 +43,7 @@ export function mapFieldErrors(error: unknown): Record<string, string> | undefin
     start_date: "startDate",
     end_date: "endDate",
     is_half_day: "isHalfDay",
-    // Add more mappings as needed
+    reason_category: "reasonCategory",
   };
 
   for (const [backendField, messages] of Object.entries(fieldErrors)) {

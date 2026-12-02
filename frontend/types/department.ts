@@ -105,6 +105,8 @@ export interface DepartmentFilterParams {
   search?: string        // searches name, code, description
   is_active?: boolean
   ordering?: string      // name | code | is_active | created_at  (prefix - for desc)
+  page?: number
+  page_size?: number
 }
 
 export interface MembershipFilterParams {
@@ -112,4 +114,6 @@ export interface MembershipFilterParams {
   active_only?: boolean  // true → end_date is null only
   user?: string          // UUID
   ordering?: string
+  page?: number
+  page_size?: number
 }

@@ -313,3 +313,53 @@ def admin_reset_password(
         ip_address=ip_address,
     )
     return target, temporary_password
+
+
+@transaction.atomic
+def update_own_profile(
+    *,
+    actor: User,
+    data: dict[str, Any],
+    ip_address: str | None = None,
+) -> User:
+    """Allow an authenticated user to update their own basic profile fields."""
+    from organization.models import EmployeeProfile
+
+    allowed_fields = ("first_name", "last_name", "phone")
+    updates = {
+        k: (data[k].strip() if isinstance(data[k], str) else data[k])
+        for k in allowed_fields
+        if k in data
+    }
+    if not updates:
+        return actor
+
+    profile, _ = EmployeeProfile.objects.get_or_create(
+        user=actor,
+        defaults={
+            "first_name": updates.get("first_name", ""),
+            "last_name": updates.get("last_name", ""),
+            "join_date": business_today(),
+        },
+    )
+    before = {k: getattr(profile, k, "") for k in updates}
+    for field_name, field_value in updates.items():
+        if field_name in ("first_name", "last_name") and not field_value:
+            raise ValidationAppError(
+                f"{field_name.replace('_', ' ').title()} cannot be blank.",
+                code="validation_error",
+                details={field_name: ["This field may not be blank."]},
+            )
+        setattr(profile, field_name, field_value)
+    profile.save()
+
+    record_audit(
+        actor=actor,
+        action="account.profile_updated",
+        target_type="User",
+        target_id=actor.id,
+        before=before,
+        after=updates,
+        ip_address=ip_address,
+    )
+    return actor

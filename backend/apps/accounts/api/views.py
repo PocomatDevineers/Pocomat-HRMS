@@ -14,6 +14,7 @@ from accounts.api.serializers import (
     LoginRequestSerializer,
     LoginResponseSerializer,
     LogoutRequestSerializer,
+    MeUpdateRequestSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestResponseSerializer,
     PasswordResetRequestSerializer,
@@ -37,6 +38,7 @@ from accounts.services import (
     logout_user,
     refresh_tokens,
     request_password_reset,
+    update_own_profile,
     update_user,
 )
 from core.api import ErrorEnvelopeSerializer, IsAdminRole, get_client_ip
@@ -323,9 +325,12 @@ class PasswordResetConfirmView(APIView):
 
 
 class MeView(APIView):
-    """Allowed while `must_change_password` is True."""
+    """GET is allowed while `must_change_password` is True; PATCH requires PasswordChangeNotRequired."""
 
-    permission_classes = [IsAuthenticated]
+    def get_permissions(self):
+        if self.request.method == "PATCH":
+            return [IsAuthenticated(), PasswordChangeNotRequired()]
+        return [IsAuthenticated()]
 
     @extend_schema(
         tags=["Me"],
@@ -345,6 +350,41 @@ class MeView(APIView):
         },
     )
     def get(self, request):
+        user = (
+            User.objects.select_related("profile")
+            .prefetch_related("department_memberships__department")
+            .get(pk=request.user.pk)
+        )
+        return Response(UserSerializer(user).data, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        tags=["Me"],
+        summary="Update current user's own profile",
+        description=(
+            "Partially updates the authenticated user's self-editable profile fields "
+            "(`first_name`, `last_name`, `phone`). Role and designation changes require an Admin.\n\n"
+            "**Auth:** Bearer JWT required (`must_change_password` must be false)."
+        ),
+        request=MeUpdateRequestSerializer,
+        responses={
+            200: UserSerializer,
+            400: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Validation error."),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
+            403: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Password change required."
+            ),
+        },
+    )
+    def patch(self, request):
+        serializer = MeUpdateRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        update_own_profile(
+            actor=request.user,
+            data=serializer.validated_data,
+            ip_address=get_client_ip(request),
+        )
         user = (
             User.objects.select_related("profile")
             .prefetch_related("department_memberships__department")

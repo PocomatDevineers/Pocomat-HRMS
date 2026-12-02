@@ -1,11 +1,20 @@
-import EditProfileClient from "./EditProfileClient";
-import { mockUserProfile, mockAdminProfile } from "@/mocks/profileMockApi";
+"use client";
 
-// TODO: replace with real session role from your auth layer.
-// Must match SESSION_ROLE in app/profile/layout.tsx and app/profile/page.tsx.
-const SESSION_ROLE: "admin" | "employee" = "admin" as "admin" | "employee";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { getSessionUser, isMockMode } from "@/lib/auth";
 
-export default function EditProfilePage() {
-  const user = SESSION_ROLE === "admin" ? mockAdminProfile : mockUserProfile;
-  return <EditProfileClient user={user} />;
+export default function EditProfileRedirectPage() {
+  const router = useRouter();
+
+  useEffect(() => {
+    const user = getSessionUser();
+    if (!user && !isMockMode()) {
+      router.replace("/login");
+      return;
+    }
+    router.replace(user?.role === "admin" ? "/admin/profile/edit" : "/employee/profile/edit");
+  }, [router]);
+
+  return <div className="p-6 text-sm text-muted-foreground">Redirecting...</div>;
 }

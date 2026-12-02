@@ -1,13 +1,27 @@
 "use client";
 
 import { useState } from "react";
-import { Briefcase, Building2, Calendar, Download, FileText, Loader2, Users } from "lucide-react";
+import {
+  Briefcase,
+  Building2,
+  Calendar,
+  ClipboardList,
+  Clock,
+  Download,
+  FileText,
+  Loader2,
+  Users,
+} from "lucide-react";
+import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/pageHeader";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { getErrorMessage } from "@/lib/errorHelpers";
 import { downloadCSV, formatDateForExport } from "@/lib/exportUtils";
+import { attendanceService } from "@/services/attendanceService";
+import { dailyReportService } from "@/services/dailyReportService";
 import { departmentService } from "@/services/departmentService";
 import { leaveService } from "@/services/leaveService";
 import { projectService } from "@/services/projectService";
@@ -15,20 +29,32 @@ import { userService } from "@/services/userService";
 
 const today = () => new Date().toISOString().split("T")[0];
 
+async function fetchAllDrfPages<T>(
+  fetchPage: (page: number) => Promise<{ count: number; next: string | null; results: T[] }>,
+): Promise<T[]> {
+  const all: T[] = [];
+  let page = 1;
+  while (true) {
+    const res = await fetchPage(page);
+    all.push(...res.results);
+    if (!res.next || res.results.length === 0) break;
+    page += 1;
+  }
+  return all;
+}
+
 export default function ExportsPage() {
   const [exporting, setExporting] = useState<string | null>(null);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
-  // Shared loading and error handling for every export
   async function runExport(id: string, label: string, task: () => Promise<number>) {
     try {
       setExporting(id);
       const count = await task();
-      alert(`Export Complete: Exported ${count} ${label} to CSV`);
+      toast.success(`Exported ${count} ${label} to CSV`);
     } catch (err) {
-      const message = err instanceof Error ? err.message : `Failed to export ${label}`;
-      alert(`Export Failed: ${message}`);
+      toast.error(getErrorMessage(err));
     } finally {
       setExporting(null);
     }
@@ -36,19 +62,21 @@ export default function ExportsPage() {
 
   const exportUsers = () =>
     runExport("users", "users", async () => {
-      const data = await userService.getUsers({ page_size: 1000 });
+      const users = await fetchAllDrfPages((page) =>
+        userService.getUsers({ page, page_size: 100 }),
+      );
 
-      const rows = data.results.map((user) => ({
+      const rows = users.map((user) => ({
         employee_id: user.employee_id,
         email: user.email,
-        first_name: user.first_name,
-        last_name: user.last_name,
+        first_name: user.profile?.first_name ?? "",
+        last_name: user.profile?.last_name ?? "",
         role: user.role,
-        designation: user.profile.designation,
-        phone: user.profile.phone || "",
-        join_date: formatDateForExport(user.profile.join_date),
+        designation: user.profile?.designation ?? "",
+        phone: user.profile?.phone ?? "",
+        join_date: formatDateForExport(user.profile?.join_date ?? null),
         is_active: user.is_active ? "Yes" : "No",
-        departments: user.departments.map((d) => d.name).join("; "),
+        departments: user.departments.map((d) => d.department_name).join("; "),
       }));
 
       downloadCSV(`users_export_${today()}.csv`, rows, [
@@ -68,9 +96,11 @@ export default function ExportsPage() {
 
   const exportDepartments = () =>
     runExport("departments", "departments", async () => {
-      const data = await departmentService.getDepartments();
+      const departments = await fetchAllDrfPages((page) =>
+        departmentService.getDepartments({ page, page_size: 100 }),
+      );
 
-      const rows = data.results.map((dept) => ({
+      const rows = departments.map((dept) => ({
         name: dept.name,
         code: dept.code,
         description: dept.description || "",
@@ -92,14 +122,16 @@ export default function ExportsPage() {
 
   const exportProjects = () =>
     runExport("projects", "projects", async () => {
-      const data = await projectService.getProjects({ page_size: 1000 });
+      const projects = await fetchAllDrfPages((page) =>
+        projectService.getProjects({ page, page_size: 100 }),
+      );
 
-      const rows = data.results.map((project) => ({
+      const rows = projects.map((project) => ({
         name: project.name,
         description: project.description || "",
         status: project.status,
         department: project.department?.name || "",
-        created_by: `${project.created_by.first_name} ${project.created_by.last_name}`,
+        created_by: `${project.created_by.first_name} ${project.created_by.last_name}`.trim(),
         active_members: project.active_member_count,
         start_date: formatDateForExport(project.start_date),
         end_date: formatDateForExport(project.end_date),
@@ -122,18 +154,27 @@ export default function ExportsPage() {
 
   const exportLeaveRequests = () =>
     runExport("leave", "leave requests", async () => {
-      const data = await leaveService.getTeamRequests({
-        from: dateFrom || undefined,
-        to: dateTo || undefined,
-        pageSize: 1000,
-      });
+      const all = [];
+      let page = 1;
+      while (true) {
+        const res = await leaveService.getTeamRequests({
+          from: dateFrom || undefined,
+          to: dateTo || undefined,
+          page,
+          pageSize: 100,
+        });
+        all.push(...res.results);
+        if (all.length >= res.count || res.results.length === 0) break;
+        page += 1;
+      }
 
-      const rows = data.results.map((request) => {
-        const decision = request.decisions[0]; // newest first
+      const rows = all.map((request) => {
+        const decision = request.decisions[0];
         return {
           employee: request.requester.fullName,
           employee_id: request.requester.employeeId,
           leave_type: request.leaveType.name,
+          reason_category: request.reasonCategory,
           start_date: formatDateForExport(request.startDate),
           end_date: formatDateForExport(request.endDate),
           total_days: request.daysCount,
@@ -149,6 +190,7 @@ export default function ExportsPage() {
         "employee",
         "employee_id",
         "leave_type",
+        "reason_category",
         "start_date",
         "end_date",
         "total_days",
@@ -157,6 +199,83 @@ export default function ExportsPage() {
         "reviewed_by",
         "review_comment",
         "created_at",
+      ]);
+      return rows.length;
+    });
+
+  const exportDailyReports = () =>
+    runExport("reports", "daily reports", async () => {
+      const all = [];
+      let page = 1;
+      while (true) {
+        const res = await dailyReportService.getAllReports({
+          dateFrom: dateFrom || undefined,
+          dateTo: dateTo || undefined,
+          page,
+          pageSize: 100,
+        });
+        all.push(...res.results);
+        if (all.length >= res.count || res.results.length === 0) break;
+        page += 1;
+      }
+
+      const rows = all.map((r) => ({
+        employee: r.author.fullName,
+        employee_id: r.author.employeeId,
+        report_date: formatDateForExport(r.reportDate),
+        project: r.project?.name ?? "",
+        status: r.status,
+        review_status: r.reviewStatus ?? "",
+        content: r.content,
+        submitted_at: formatDateForExport(r.submittedAt),
+      }));
+
+      downloadCSV(`daily_reports_export_${today()}.csv`, rows, [
+        "employee",
+        "employee_id",
+        "report_date",
+        "project",
+        "status",
+        "review_status",
+        "content",
+        "submitted_at",
+      ]);
+      return rows.length;
+    });
+
+  const exportAttendance = () =>
+    runExport("attendance", "attendance records", async () => {
+      const all = await fetchAllDrfPages((page) =>
+        attendanceService.getTeamAttendance({
+          date_from: dateFrom || undefined,
+          date_to: dateTo || undefined,
+          page,
+          page_size: 100,
+        }),
+      );
+
+      const rows = all.map((day) => ({
+        employee: `${day.user.first_name} ${day.user.last_name}`.trim() || day.user.email,
+        employee_id: day.user.employee_id,
+        date: day.date,
+        status: day.status,
+        first_in: day.first_in ?? "",
+        last_out: day.last_out ?? "",
+        worked_minutes: day.worked_minutes,
+        is_corrected: day.is_corrected ? "Yes" : "No",
+        source: day.source,
+      }));
+
+      downloadCSV(`attendance_export_${today()}.csv`, rows, [
+        "employee",
+        "employee_id",
+        "date",
+        "status",
+        "first_in",
+        "last_out",
+        "worked_minutes",
+        "is_corrected",
+        "source",
       ]);
       return rows.length;
     });
@@ -194,6 +313,22 @@ export default function ExportsPage() {
       action: exportLeaveRequests,
       hasDateFilter: true,
     },
+    {
+      id: "reports",
+      title: "Daily Reports",
+      description: "Export team daily reports with optional date range filter",
+      icon: ClipboardList,
+      action: exportDailyReports,
+      hasDateFilter: true,
+    },
+    {
+      id: "attendance",
+      title: "Attendance",
+      description: "Export team attendance records with optional date range filter",
+      icon: Clock,
+      action: exportAttendance,
+      hasDateFilter: true,
+    },
   ];
 
   return (
@@ -203,16 +338,10 @@ export default function ExportsPage() {
         description="Export system data to CSV format for reporting and analysis"
       />
 
-      <div className="mb-6 rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-900 dark:bg-blue-950">
-        <p className="text-sm text-blue-700 dark:text-blue-300">
-          <strong>Note:</strong> Exports are generated client-side from current API data. Large
-          datasets may take a moment to download. Files are saved as CSV format compatible with
-          Excel and other spreadsheet applications.
-        </p>
-      </div>
-
       <Card className="mb-6 p-4">
-        <h3 className="mb-3 font-semibold">Date Range Filter (for Leave Requests)</h3>
+        <h3 className="mb-3 font-semibold">
+          Date Range Filter (for Leave, Daily Reports &amp; Attendance)
+        </h3>
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="dateFrom">From Date</Label>
@@ -230,7 +359,7 @@ export default function ExportsPage() {
         </div>
       </Card>
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {exportOptions.map((option) => {
           const Icon = option.icon;
           const isExporting = exporting === option.id;
@@ -266,7 +395,7 @@ export default function ExportsPage() {
                 )}
               </Button>
 
-              {option.hasDateFilter && (dateFrom || dateTo) && (
+              {option.hasDateFilter && (dateFrom || dateTo) ? (
                 <p className="mt-2 text-xs text-muted-foreground">
                   {dateFrom && dateTo
                     ? `Filtering: ${dateFrom} to ${dateTo}`
@@ -274,7 +403,7 @@ export default function ExportsPage() {
                       ? `From: ${dateFrom}`
                       : `To: ${dateTo}`}
                 </p>
-              )}
+              ) : null}
             </Card>
           );
         })}
@@ -286,9 +415,8 @@ export default function ExportsPage() {
           <div>
             <h4 className="font-semibold">Export Format</h4>
             <p className="mt-1 text-sm text-muted-foreground">
-              All exports are generated in CSV (Comma-Separated Values) format, which can be opened
-              in Microsoft Excel, Google Sheets, or any spreadsheet application. Data includes all
-              relevant fields with proper headers.
+              All exports are generated in CSV (Comma-Separated Values) format using full pagination
+              across the backend API.
             </p>
           </div>
         </div>

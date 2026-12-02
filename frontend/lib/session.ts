@@ -1,6 +1,4 @@
-// Lightweight client-side session helpers.
-// The accounts module is still being wired, so we accept the access token from
-// either localStorage or a readable cookie and fall back to demo data when absent.
+import { clearAuth, getAuth } from "@/lib/auth";
 
 export const ACCESS_TOKEN_KEY = "hrms_access_token";
 
@@ -13,6 +11,9 @@ function readCookie(name: string): string | null {
 
 export function getAccessToken(): string | null {
   if (typeof window === "undefined") return null;
+
+  const auth = getAuth();
+  if (auth?.access) return auth.access;
 
   try {
     const stored =
@@ -27,17 +28,15 @@ export function getAccessToken(): string | null {
   return readCookie("access_token") ?? readCookie("access");
 }
 
+export function getRefreshToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return getAuth()?.refresh ?? null;
+}
+
 export function isAuthenticated(): boolean {
   return Boolean(getAccessToken());
 }
 
 export function clearAccessToken(): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.removeItem(ACCESS_TOKEN_KEY);
-    window.localStorage.removeItem("access_token");
-    window.localStorage.removeItem("accessToken");
-  } catch {
-    // ignore
-  }
+  clearAuth();
 }

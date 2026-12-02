@@ -12,6 +12,7 @@ from rest_framework.permissions import AllowAny
 urlpatterns = [
     path("admin/", admin.site.urls),
     # API v1
+    path("api/v1/", include("core.api.urls")),
     path("api/v1/", include("accounts.api.urls")),
     path("api/v1/", include("organization.api.urls")),
     path("api/v1/", include("projects.api.urls")),

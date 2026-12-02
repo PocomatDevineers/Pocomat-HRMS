@@ -20,6 +20,7 @@ from accounts.services.users import (
     admin_reset_password,
     create_account,
     deactivate_user,
+    update_own_profile,
     update_user,
 )
 
@@ -41,5 +42,6 @@ __all__ = [
     "refresh_tokens",
     "request_password_reset",
     "suggest_company_email",
+    "update_own_profile",
     "update_user",
 ]

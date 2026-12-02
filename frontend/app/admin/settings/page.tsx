@@ -14,7 +14,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { mockSettingsApi } from "@/mocks/settingsMockApi";
+import { getErrorMessage } from "@/lib/errorHelpers";
+import { settingsService } from "@/services/settingsService";
 import type { SystemSettings } from "@/types/settings";
 import { Loader2, Save, AlertCircle, CheckCircle2, X } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -33,11 +34,10 @@ export default function SettingsPage() {
   async function loadSettings() {
     try {
       setLoading(true);
-      const data = await mockSettingsApi.getSettings();
+      const data = await settingsService.getSettings();
       setSettings(data);
     } catch (err) {
-      console.error("Failed to load settings:", err);
-      setError("Failed to load settings");
+      setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -45,15 +45,16 @@ export default function SettingsPage() {
 
   async function handleSave() {
     if (!settings) return;
-    
+
     try {
       setSaving(true);
       setError(null);
-      await mockSettingsApi.updateSettings(settings);
+      const updated = await settingsService.updateSettings(settings);
+      setSettings(updated);
       setNotice("Settings saved successfully!");
       setTimeout(() => setNotice(null), 3000);
-    } catch (err: any) {
-      setError(err?.message || "Failed to save settings");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -94,7 +95,7 @@ export default function SettingsPage() {
     <>
       <PageHeader
         title="System Settings"
-        description="Configure system-wide preferences and policies (Mock-only UI)"
+        description="Configure system-wide preferences and policies"
         actions={
           <Button onClick={handleSave} disabled={saving}>
             {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -124,14 +125,6 @@ export default function SettingsPage() {
           </button>
         </div>
       )}
-
-      {/* Mock Notice */}
-      <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-900 dark:bg-blue-950">
-        <p className="text-sm text-blue-700 dark:text-blue-300">
-          <strong>Note:</strong> This is a mock-only interface. Settings changes are stored in
-          memory and will reset on page reload. Backend settings API is not yet implemented.
-        </p>
-      </div>
 
       <Tabs defaultValue="general" className="space-y-4">
         <TabsList>

@@ -1,17 +1,18 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   Dialog,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogFooter,
 } from "@/components/ui/dialog";
-import { updateEmployee, getDepartments } from "@/mocks/employeeMockApi";
-import type { Employee, Department } from "@/types/employee";
-
-// ─── Types ────────────────────────────────────────────────────────────────────
+import { getSessionUser, isMockMode } from "@/lib/auth";
+import { getErrorMessage, mapFieldErrors } from "@/lib/errorHelpers";
+import { updateEmployee } from "@/mocks/employeeMockApi";
+import { userService } from "@/services/userService";
+import type { Employee, UserRole } from "@/types/employee";
 
 type FormData = {
   first_name: string;
@@ -19,12 +20,11 @@ type FormData = {
   email: string;
   phone: string;
   designation: string;
-  role: "employee" | "admin" | "intern"
+  role: UserRole;
   join_date: string;
   notes: string;
+  reason: string;
 };
-
-// ─── Field wrapper ────────────────────────────────────────────────────────────
 
 function Field({
   label,
@@ -41,7 +41,7 @@ function Field({
     <div className="flex flex-col gap-1">
       <label className="text-xs font-medium text-foreground">
         {label}
-        {required && <span className="text-red-500 ml-0.5">*</span>}
+        {required && <span className="ml-0.5 text-red-500">*</span>}
       </label>
       {children}
       {error && <p className="text-xs text-red-500">{error}</p>}
@@ -52,8 +52,6 @@ function Field({
 const inputClass =
   "w-full px-3 py-2 text-sm border border-border rounded-lg bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring";
 
-// ─── Main Component ───────────────────────────────────────────────────────────
-
 type Props = {
   employee: Employee | null;
   open: boolean;
@@ -61,12 +59,10 @@ type Props = {
   onSuccess: (updated: Employee) => void;
 };
 
-export default function EditEmployeeModal({
-  employee,
-  open,
-  onClose,
-  onSuccess,
-}: Props) {
+export default function EditEmployeeModal({ employee, open, onClose, onSuccess }: Props) {
+  const currentUser = getSessionUser();
+  const isSelf = Boolean(employee && currentUser && employee.id === currentUser.id);
+
   const [form, setForm] = useState<FormData>({
     first_name: "",
     last_name: "",
@@ -76,16 +72,12 @@ export default function EditEmployeeModal({
     role: "employee",
     join_date: "",
     notes: "",
+    reason: "",
   });
-  const [departments, setDepartments] = useState<Department[]>([]);
   const [loading, setLoading] = useState(false);
+  const [submitError, setSubmitError] = useState("");
   const [errors, setErrors] = useState<Partial<Record<keyof FormData, string>>>({});
 
-  useEffect(() => {
-    getDepartments().then(setDepartments);
-  }, []);
-
-  // Pre-fill form when employee changes
   useEffect(() => {
     if (employee && open) {
       setForm({
@@ -97,17 +89,20 @@ export default function EditEmployeeModal({
         role: employee.role,
         join_date: employee.profile?.join_date ?? "",
         notes: employee.profile?.notes ?? "",
+        reason: "",
       });
       setErrors({});
+      setSubmitError("");
     }
   }, [employee, open]);
 
   function handleChange(
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
   ) {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
     setErrors((prev) => ({ ...prev, [name]: "" }));
+    setSubmitError("");
   }
 
   function validate(): boolean {
@@ -124,22 +119,34 @@ export default function EditEmployeeModal({
     if (!employee || !validate()) return;
 
     setLoading(true);
+    setSubmitError("");
     try {
-      const updated = await updateEmployee(employee.id, {
+      const payload = {
         first_name: form.first_name.trim(),
         last_name: form.last_name.trim(),
         email: form.email.trim(),
         phone: form.phone.trim(),
         designation: form.designation.trim(),
-        role: form.role,
-        join_date: form.join_date,
+        role: isSelf ? undefined : form.role,
+        join_date: form.join_date || undefined,
         notes: form.notes.trim(),
-      });
+        reason: form.role !== employee.role ? form.reason.trim() : undefined,
+      };
+
+      const updated = isMockMode()
+        ? await updateEmployee(employee.id, payload)
+        : await userService.updateUser(employee.id, payload);
 
       if (updated) {
-        onSuccess(updated);
+        onSuccess(updated as Employee);
         onClose();
       }
+    } catch (err) {
+      const mapped = mapFieldErrors(err);
+      if (mapped) {
+        setErrors((prev) => ({ ...prev, ...mapped }));
+      }
+      setSubmitError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -148,15 +155,24 @@ export default function EditEmployeeModal({
   if (!employee) return null;
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (!o) onClose();
+      }}
+    >
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Edit Employee</DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4 py-2">
+          {submitError ? (
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              {submitError}
+            </div>
+          ) : null}
 
-          {/* Name row */}
           <div className="grid grid-cols-2 gap-3">
             <Field label="First Name" required error={errors.first_name}>
               <input
@@ -176,8 +192,7 @@ export default function EditEmployeeModal({
             </Field>
           </div>
 
-          {/* Email */}
-          <Field label="Email">
+          <Field label="Email" error={errors.email}>
             <input
               name="email"
               type="email"
@@ -187,18 +202,16 @@ export default function EditEmployeeModal({
             />
           </Field>
 
-          {/* Phone */}
-          <Field label="Phone">
+          <Field label="Phone" error={errors.phone}>
             <input
               name="phone"
               value={form.phone}
               onChange={handleChange}
-              placeholder="e.g. 9800000000"
+              placeholder="e.g. +977-9800000000"
               className={inputClass}
             />
           </Field>
 
-          {/* Position */}
           <Field label="Position" required error={errors.designation}>
             <input
               name="designation"
@@ -208,22 +221,34 @@ export default function EditEmployeeModal({
             />
           </Field>
 
-          {/* Role */}
-          <Field label="Role">
+          <Field label={isSelf ? "Role (cannot change own role)" : "Role"}>
             <select
               name="role"
               value={form.role}
               onChange={handleChange}
+              disabled={isSelf}
               className={inputClass}
             >
               <option value="employee">Employee</option>
-              <option value="admin">Admin</option>
               <option value="intern">Intern</option>
+              <option value="student">Student</option>
+              <option value="admin">Admin</option>
             </select>
           </Field>
 
-          {/* Join Date */}
-          <Field label="Join Date">
+          {form.role !== employee.role ? (
+            <Field label="Reason for Role Change">
+              <input
+                name="reason"
+                value={form.reason}
+                onChange={handleChange}
+                placeholder="Audit reason (optional)"
+                className={inputClass}
+              />
+            </Field>
+          ) : null}
+
+          <Field label="Join Date" error={errors.join_date}>
             <input
               name="join_date"
               type="date"
@@ -233,7 +258,6 @@ export default function EditEmployeeModal({
             />
           </Field>
 
-          {/* Notes */}
           <Field label="Notes">
             <textarea
               name="notes"
@@ -248,19 +272,18 @@ export default function EditEmployeeModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-muted-foreground border border-border rounded-lg hover:bg-muted transition-colors"
+              className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="px-4 py-2 text-sm font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+              className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
             >
               {loading ? "Saving..." : "Save Changes"}
             </button>
           </DialogFooter>
-
         </form>
       </DialogContent>
     </Dialog>

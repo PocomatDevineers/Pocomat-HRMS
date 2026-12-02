@@ -1,10 +1,9 @@
-// Department management API service
-// Backend: organization/api/urls.py
-
 import { api } from "@/lib/api";
-import { mockDepartmentsPage } from "@/mocks/departmentMockApi";
+import { isMockMode } from "@/lib/auth";
+import { mockDepartments, mockDepartmentsPage, mockMemberships } from "@/mocks/departmentMockApi";
 import type {
   AddMemberPayload,
+  CloseMembershipPayload,
   CreateDepartmentPayload,
   Department,
   DepartmentFilterParams,
@@ -16,12 +15,8 @@ import type {
   UpdateMembershipPayload,
 } from "@/types/department";
 
-const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK_API === "true";
-
-// Build query params: skip empty values, send booleans as "true" / "false"
 const toQuery = (params: object = {}) => {
   const query: Record<string, string | number | undefined> = {};
-
   Object.entries(params).forEach(([key, value]) => {
     if (typeof value === "string" || typeof value === "number") {
       query[key] = value;
@@ -29,53 +24,54 @@ const toQuery = (params: object = {}) => {
       query[key] = String(value);
     }
   });
-
   return query;
 };
 
 export const departmentService = {
-  // ── Departments ─────────────────────────────────────────────────────────────
-
-  /** List departments (filtered by role and permissions) */
   async getDepartments(filters?: DepartmentFilterParams): Promise<PaginatedDepartments> {
-    // Mock mode returns every department and ignores filters
-    if (USE_MOCK) return mockDepartmentsPage;
+    if (isMockMode()) return mockDepartmentsPage;
     return api<PaginatedDepartments>("/departments", { params: toQuery(filters) });
   },
 
-  /** Get a single department */
   async getDepartment(id: string): Promise<Department> {
+    if (isMockMode()) {
+      const found = mockDepartments.find((d) => d.id === id);
+      if (!found) throw new Error("Department not found");
+      return found;
+    }
     return api<Department>(`/departments/${id}`);
   },
 
-  /** Create department (Admin only) */
   async createDepartment(payload: CreateDepartmentPayload): Promise<Department> {
     return api<Department>("/departments", { method: "POST", body: payload });
   },
 
-  /** Update department */
   async updateDepartment(id: string, payload: UpdateDepartmentPayload): Promise<Department> {
     return api<Department>(`/departments/${id}`, { method: "PATCH", body: payload });
   },
 
-  /** Archive department (Admin only) */
-  async archiveDepartment(id: string): Promise<Department> {
-    return api<Department>(`/departments/${id}/archive`, { method: "POST" });
+  async archiveDepartment(id: string, reason = ""): Promise<Department> {
+    return api<Department>(`/departments/${id}/archive`, {
+      method: "POST",
+      body: reason ? { reason } : {},
+    });
   },
 
-  // ── Department Members ──────────────────────────────────────────────────────
-
-  /** List department members */
   async getDepartmentMembers(
     departmentId: string,
     filters?: MembershipFilterParams,
   ): Promise<PaginatedMemberships> {
+    if (isMockMode()) {
+      const filtered = mockMemberships.filter(
+        (m) => m.department_id === departmentId && (!filters?.active_only || m.is_open),
+      );
+      return { count: filtered.length, next: null, previous: null, results: filtered };
+    }
     return api<PaginatedMemberships>(`/departments/${departmentId}/members`, {
       params: toQuery(filters),
     });
   },
 
-  /** Add member to department */
   async addDepartmentMember(
     departmentId: string,
     payload: AddMemberPayload,
@@ -86,7 +82,6 @@ export const departmentService = {
     });
   },
 
-  /** Update a membership */
   async updateDepartmentMember(
     departmentId: string,
     membershipId: string,
@@ -98,13 +93,14 @@ export const departmentService = {
     });
   },
 
-  /** Remove member from department (the backend keeps the history) */
   async removeDepartmentMember(
     departmentId: string,
     membershipId: string,
+    payload?: CloseMembershipPayload,
   ): Promise<DepartmentMembership> {
     return api<DepartmentMembership>(`/departments/${departmentId}/members/${membershipId}`, {
       method: "DELETE",
+      body: payload ?? {},
     });
   },
 };
