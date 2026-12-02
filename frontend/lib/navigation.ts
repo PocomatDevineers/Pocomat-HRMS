@@ -86,7 +86,6 @@ export function buildNav(user: SessionUser): NavItem[] {
       { label: "Audit Log", href: "/admin/audit", icon: Shield },
       { label: "Data Export", href: "/admin/exports", icon: Download },
       { label: "Settings", href: "/admin/settings", icon: Settings },
-      { label: "Reports", href: "/admin/reports", icon: BarChart3 },
     );
   }
 
