@@ -21,7 +21,7 @@ export function buildNav(user: SessionUser): NavItem[] {
   const base = isAdmin ? "/admin" : "/employee";
 
   const items: NavItem[] = [
-    { label: "Dashboard", href: "/", icon: LayoutDashboard },
+    { label: "Dashboard", href: `${base}/dashboard`, icon: LayoutDashboard },
     { label: "Attendance", href: `${base}/attendance`, icon: Clock },
     {
       label: "My Leave",
@@ -67,15 +67,6 @@ export function buildNav(user: SessionUser): NavItem[] {
   if (!isAdmin) {
     items.push(
       { label: "My Tasks", href: "/employee/tasks", icon: CheckSquare },
-      {
-        label: "My Reports",
-        href: "/employee/reports",
-        icon: FileText,
-        children: [
-          { label: "All Reports", href: "/employee/reports" },
-          { label: "Work History", href: "/employee/work-history" },
-        ],
-      },
       { label: "Proposals", href: "/employee/proposals", icon: Lightbulb },
     );
   }
@@ -91,7 +82,6 @@ export function buildNav(user: SessionUser): NavItem[] {
   // Admin-only features (Phase 4)
   if (isHrAdmin(user)) {
     items.push(
-      { label: "Admin Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
       { label: "Users", href: "/admin/users", icon: Users },
       { label: "Audit Log", href: "/admin/audit", icon: Shield },
       { label: "Data Export", href: "/admin/exports", icon: Download },

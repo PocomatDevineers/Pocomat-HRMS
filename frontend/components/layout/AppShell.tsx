@@ -200,7 +200,7 @@ export function AppShell({
           </Button>
         </header>
 
-        <main className="mx-auto w-full min-w-0 max-w-6xl px-4 pb-[max(2rem,env(safe-area-inset-bottom))] md:px-6">
+        <main className="w-full min-w-0 space-y-6 px-6 py-8 md:px-8 lg:px-10">
           {children}
         </main>
       </div>
