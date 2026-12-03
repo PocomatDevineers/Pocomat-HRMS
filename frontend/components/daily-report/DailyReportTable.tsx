@@ -1,8 +1,22 @@
 "use client";
 
-import { CalendarDays, Eye, FolderKanban, ListTodo, Pencil, Send, ShieldCheck } from "lucide-react";
+import {
+  CalendarDays,
+  Eye,
+  FolderKanban,
+  ListTodo,
+  Lock,
+  Pencil,
+  Send,
+  ShieldCheck,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  canEditDailyReport,
+  canSubmitDailyReport,
+  getReportLockReason,
+} from "@/lib/dailyReportRules";
 import { formatDate } from "@/lib/dates";
 import type { DailyReport } from "@/types/dailyReport";
 import { ReportStatusBadge, ReviewStatusBadge } from "@/components/daily-report/ReportStatusBadges";
@@ -24,27 +38,35 @@ function Actions({
   onSubmit,
   onReview,
 }: Omit<Props, "reports" | "showAuthor" | "className"> & { report: DailyReport }) {
+  const canEdit = Boolean(onEdit) && canEditDailyReport(report);
+  const canSubmit = Boolean(onSubmit) && canSubmitDailyReport(report);
+  const lockReason = onEdit ? getReportLockReason(report) : null;
+
   return (
-    <div className="flex flex-wrap justify-end gap-1.5">
+    <div className="flex flex-wrap items-center justify-end gap-1.5">
+      {lockReason && (
+        <span
+          title={lockReason}
+          className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+        >
+          <Lock className="h-3 w-3" />
+          Read-only
+        </span>
+      )}
       <Button variant="ghost" size="sm" onClick={() => onView(report)}>
         <Eye className="mr-1 h-3.5 w-3.5" />
         View
       </Button>
-      {onEdit && report.status === "draft" && (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => onEdit?.(report)}
-          disabled={report.reviewStatus === "approved"}
-        >
+      {canEdit && (
+        <Button variant="outline" size="sm" onClick={() => onEdit?.(report)}>
           <Pencil className="mr-1 h-3.5 w-3.5" />
           Edit
         </Button>
       )}
-      {onSubmit && report.status === "draft" && (
-        <Button size="sm" onClick={() => onSubmit(report)}>
+      {canSubmit && (
+        <Button size="sm" onClick={() => onSubmit?.(report)}>
           <Send className="mr-1 h-3.5 w-3.5" />
-          Submit
+          {report.reviewStatus === "needs_changes" ? "Resubmit" : "Submit"}
         </Button>
       )}
       {onReview && report.status === "submitted" && report.reviewStatus !== "approved" && (

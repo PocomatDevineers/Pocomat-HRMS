@@ -24,7 +24,7 @@ export function useMyRequests(params?: LeaveListParams) {
   const fetchRequests = useCallback(
     () => leaveService.getMyRequests(params),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [params?.status, params?.leaveTypeId, params?.from, params?.to, params?.year, params?.page, params?.pageSize]
+    [params?.status, params?.leaveTypeId, params?.from, params?.to, params?.month, params?.year, params?.page, params?.pageSize]
   );
   return useAsync<Paginated<LeaveRequest>>(fetchRequests);
 }

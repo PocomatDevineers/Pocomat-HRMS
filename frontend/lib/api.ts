@@ -27,7 +27,18 @@ type Options = Omit<RequestInit, "body"> & {
 const asRecord = (v: unknown): Record<string, unknown> | undefined =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
 
-const toList = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : [String(v)]);
+const toStringList = (v: unknown): string[] | null => {
+  if (typeof v === "string") return [v];
+  if (typeof v === "number" || typeof v === "boolean") return [String(v)];
+  if (Array.isArray(v)) {
+    const strings = v.filter(
+      (item): item is string | number | boolean =>
+        typeof item === "string" || typeof item === "number" || typeof item === "boolean",
+    );
+    return strings.length > 0 ? strings.map(String) : null;
+  }
+  return null;
+};
 
 function parseError(data: unknown, fallback: string) {
   const root = asRecord(data);
@@ -44,7 +55,10 @@ function parseError(data: unknown, fallback: string) {
   const source = detailRec ?? (message ? undefined : root);
   const fieldErrors: Record<string, string[]> = {};
   if (source) {
-    for (const [k, v] of Object.entries(source)) fieldErrors[k] = toList(v);
+    for (const [k, v] of Object.entries(source)) {
+      const list = toStringList(v);
+      if (list) fieldErrors[k] = list;
+    }
   }
 
   return {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, KeyRound, LogIn } from "lucide-react";
 import {
@@ -128,9 +129,14 @@ export default function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-lg font-bold text-primary-foreground">
-            P
-          </div>
+          <Image
+            src="/Pocomat Devineers Logo.jpg"
+            alt="Pocomat Devineers"
+            width={72}
+            height={72}
+            priority
+            className="mx-auto mb-4 h-18 w-18 rounded-xl border border-border bg-white object-contain p-1 shadow-sm"
+          />
           <h1 className="text-2xl font-bold text-foreground">Pocomat HRMS</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {forgotMode ? "Reset your password" : "Sign in to your account"}

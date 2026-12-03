@@ -34,21 +34,14 @@ export default function ApplyLeavePage() {
   }, []);
 
   const handleSubmit = async (values: LeaveRequestFormValues, files: File[]) => {
-    let request;
-    try {
-      request = await leaveService.createRequest({
-        leaveTypeId: values.leaveTypeId,
-        startDate: values.startDate,
-        endDate: values.endDate,
-        isHalfDay: values.isHalfDay,
-        reasonCategory: values.reasonCategory,
-        reason: values.reason,
-      });
-    } catch (err) {
-      if (mapFieldErrors(err) || getNonFieldError(err)) throw err;
-      toast.error(getErrorMessage(err));
-      return;
-    }
+    const request = await leaveService.createRequest({
+      leaveTypeId: values.leaveTypeId,
+      startDate: values.startDate,
+      endDate: values.endDate,
+      isHalfDay: values.isHalfDay,
+      reasonCategory: values.reasonCategory,
+      reason: values.reason,
+    });
 
     if (files.length > 0) {
       for (const file of files) {

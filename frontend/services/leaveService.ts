@@ -125,7 +125,13 @@ export const leaveService = {
     department_id?: string;
     leave_type_id?: string;
   }) {
-    return api<{ month: string; created: number; skipped: number }>("/leave-balances/allocate", {
+    return api<{
+      month: string;
+      period_start: string;
+      leave_type_id: string | null;
+      created_count: number;
+      skipped_count: number;
+    }>("/leave-balances/allocate", {
       method: "POST",
       body: payload,
     });

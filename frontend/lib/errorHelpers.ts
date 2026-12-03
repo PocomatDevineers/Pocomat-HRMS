@@ -44,6 +44,12 @@ export function mapFieldErrors(error: unknown): Record<string, string> | undefin
     end_date: "endDate",
     is_half_day: "isHalfDay",
     reason_category: "reasonCategory",
+    report_date: "reportDate",
+    project_id: "projectId",
+    corrected_first_in: "correctedFirstIn",
+    corrected_last_out: "correctedLastOut",
+    status_override: "statusOverride",
+    user_id: "userId",
   };
 
   for (const [backendField, messages] of Object.entries(fieldErrors)) {

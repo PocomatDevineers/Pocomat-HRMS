@@ -1,4 +1,5 @@
 import { format, parseISO as dateFnsParseISO } from "date-fns";
+import { POLICY } from "@/lib/policy";
 
 /**
  * Parse a yyyy-MM-dd string to a Date object.
@@ -23,7 +24,6 @@ export function formatDate(date: string | Date, formatStr = "MMM d, yyyy"): stri
  * @param start - Start date
  * @param end - End date
  * @param sameDayFormat - Format when start === end (default: "MMM d, yyyy")
- * @param rangeFormat - Format when different (default: "MMM d – d, yyyy" or "MMM d – MMM d, yyyy")
  */
 export function formatRange(
   start: string | Date,
@@ -63,15 +63,110 @@ export function toIsoDate(date: Date): string {
   return format(date, "yyyy-MM-dd");
 }
 
+function getDatePartsInTimezone(
+  date: Date,
+  timeZone: string,
+): { year: string; month: string; day: string; hour: string; minute: string } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+
+  const lookup = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? "";
+
+  return {
+    year: lookup("year"),
+    month: lookup("month"),
+    day: lookup("day"),
+    hour: lookup("hour"),
+    minute: lookup("minute"),
+  };
+}
+
+/** Current YYYY-MM-DD date in the configured business timezone. */
+export function getBusinessTodayIso(
+  timeZone: string = POLICY.businessTimezone,
+  now: Date = new Date(),
+): string {
+  const { year, month, day } = getDatePartsInTimezone(now, timeZone);
+  return `${year}-${month}-${day}`;
+}
+
+/** Current YYYY-MM month in the configured business timezone. */
+export function getBusinessMonthIso(
+  timeZone: string = POLICY.businessTimezone,
+  now: Date = new Date(),
+): string {
+  const { year, month } = getDatePartsInTimezone(now, timeZone);
+  return `${year}-${month}`;
+}
+
+/** Format an ISO datetime string in the configured business timezone (or "—" when absent). */
+export function formatTimeInTimezone(
+  iso: string | null | undefined,
+  timeZone: string = POLICY.businessTimezone,
+): string {
+  if (!iso) return "—";
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return "—";
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(parsed);
+}
+
+/** Convert an ISO datetime string to an HH:mm 24-hour string in the business timezone for <input type="time">. */
+export function toTimeInputValueInTimezone(
+  iso: string | null | undefined,
+  timeZone: string = POLICY.businessTimezone,
+): string {
+  if (!iso) return "";
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return "";
+  const { hour, minute } = getDatePartsInTimezone(parsed, timeZone);
+  return `${hour}:${minute}`;
+}
+
+/** Combine a YYYY-MM-DD date and HH:mm time into an ISO datetime string in the business timezone offset. */
+export function toBusinessDateTimeIso(
+  dateIso: string,
+  timeHHmm: string,
+  offset: string = POLICY.businessTimezoneOffset,
+): string {
+  return `${dateIso}T${timeHHmm}:00${offset}`;
+}
+
+function isoDateToUtcMs(isoDate: string): number {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  return Date.UTC(y, (m || 1) - 1, d || 1);
+}
+
+/** Calendar day difference (laterIso - earlierIso) between two YYYY-MM-DD strings. */
+export function diffCalendarDays(laterIso: string, earlierIso: string): number {
+  return Math.round((isoDateToUtcMs(laterIso) - isoDateToUtcMs(earlierIso)) / 86400000);
+}
+
+/** Add/subtract integer days from a YYYY-MM-DD string using UTC calendar arithmetic. */
+export function shiftIsoDate(isoDate: string, deltaDays: number): string {
+  const shifted = new Date(isoDateToUtcMs(isoDate) + deltaDays * 86400000);
+  const y = shifted.getUTCFullYear();
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(shifted.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 /**
- * Get the current leave year (backend uses Apr 1 – Mar 31).
- * If before April 1, return previous year; otherwise current year.
+ * Get the current calendar year in the business timezone (matches backend `start_date__year` filter).
  */
 export function getCurrentLeaveYear(): number {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth(); // 0-indexed: 0 = Jan, 3 = Apr
-  return month < 3 ? year - 1 : year; // Before April = previous year
+  return Number(getBusinessTodayIso().slice(0, 4));
 }
 
 /**

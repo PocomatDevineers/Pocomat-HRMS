@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, CheckCheck } from "lucide-react";
+import { Bell, CheckCheck, Clock } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { isMockMode } from "@/lib/auth";
@@ -15,24 +16,46 @@ function resolveNotificationRoute(n: NotificationItem, user: SessionUser): strin
   const prefix = isAdmin ? "/admin" : "/employee";
 
   switch (n.related_object_type) {
+    case "leave_request":
     case "LeaveRequest":
+      if (n.type === "leave_requested" || n.type === "leave_submitted") {
+        return n.related_object_id
+          ? `/admin/leave/requests/${n.related_object_id}`
+          : "/admin/leave/requests";
+      }
+      if (n.type === "leave_decided") {
+        return n.related_object_id
+          ? `/employee/leave/history/${n.related_object_id}`
+          : "/employee/leave/history";
+      }
       if (n.related_object_id) {
-        return n.type === "leave_submitted" || isAdmin
+        return isAdmin
           ? `/admin/leave/requests/${n.related_object_id}`
           : `/employee/leave/history/${n.related_object_id}`;
       }
       return isAdmin ? "/admin/leave/requests" : "/employee/leave/history";
+    case "report":
+    case "daily_report":
     case "DailyReport":
-      return n.type === "report_submitted"
-        ? "/admin/team-reports"
-        : `${prefix}/daily-reports`;
+      if (n.type === "report_submitted") {
+        return "/admin/team-reports";
+      }
+      if (n.type === "report_reminder") {
+        return isAdmin ? "/admin/daily-reports" : "/employee/daily-reports";
+      }
+      return `${prefix}/daily-reports`;
+    case "project":
     case "Project":
       return n.related_object_id
         ? `${prefix}/projects/${n.related_object_id}`
         : `${prefix}/projects`;
+    case "attendance_day":
     case "AttendanceDay":
       return `${prefix}/attendance`;
     default:
+      if (n.type === "report_reminder") {
+        return isAdmin ? "/admin/daily-reports" : "/employee/daily-reports";
+      }
       return null;
   }
 }
@@ -67,9 +90,12 @@ export function NotificationsBell({ user }: { user: SessionUser }) {
     if (isMockMode() || !user.id || user.mustChangePassword) return;
     setLoading(true);
     try {
-      const data = await notificationService.getNotifications({ page_size: 15 });
+      const [data, count] = await Promise.all([
+        notificationService.getNotifications({ page_size: 15 }),
+        notificationService.getUnreadCount(),
+      ]);
       setItems(data.results);
-      setUnreadCount(data.results.filter((n) => !n.is_read).length);
+      setUnreadCount(count);
     } catch {
       /* ignore */
     } finally {
@@ -155,24 +181,42 @@ export function NotificationsBell({ user }: { user: SessionUser }) {
               You have no notifications yet.
             </div>
           ) : (
-            items.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleItemClick(item)}
-                className={`block w-full px-4 py-3 text-left transition-colors hover:bg-muted/60 ${
-                  item.is_read ? "opacity-75" : "bg-primary/5"
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <span className="text-xs font-semibold text-foreground">{item.title}</span>
-                  <span className="shrink-0 text-[10px] text-muted-foreground">
-                    {formatRelative(item.created_at)}
-                  </span>
-                </div>
-                <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{item.message}</p>
-              </button>
-            ))
+            items.map((item) => {
+              const isReminder = item.type === "report_reminder";
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleItemClick(item)}
+                  className={`block w-full px-4 py-3 text-left transition-colors hover:bg-muted/60 ${
+                    item.is_read ? "opacity-75" : "bg-primary/5"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      {isReminder ? (
+                        <Clock className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                      ) : null}
+                      <span className="truncate text-xs font-semibold text-foreground">
+                        {item.title}
+                      </span>
+                      {isReminder ? (
+                        <Badge
+                          variant="secondary"
+                          className="shrink-0 bg-amber-100 px-1.5 py-0 text-[10px] text-amber-800 dark:bg-amber-950 dark:text-amber-200"
+                        >
+                          Reminder
+                        </Badge>
+                      ) : null}
+                    </div>
+                    <span className="shrink-0 text-[10px] text-muted-foreground">
+                      {formatRelative(item.created_at)}
+                    </span>
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{item.message}</p>
+                </button>
+              );
+            })
           )}
         </div>
       </PopoverContent>

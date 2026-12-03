@@ -70,7 +70,7 @@ export default function AdminLeavePage() {
     <div className="space-y-6 p-4 md:p-6 lg:p-8">
       <PageHeader
         title="Leave Management"
-        description="Manage and review team leave requests"
+        description="View team leave requests and balances (HR administrators approve or reject)"
       />
 
       <LeaveStatsCards variant="admin" stats={stats} />

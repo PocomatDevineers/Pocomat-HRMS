@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { POLICY } from "@/lib/policy";
 
 export const leaveRequestSchema = z
   .object({
@@ -12,8 +13,14 @@ export const leaveRequestSchema = z
     reason: z
       .string()
       .trim()
-      .min(10, "Reason must be at least 10 characters")
-      .max(1000, "Reason cannot exceed 1000 characters"),
+      .min(
+        POLICY.leave.reasonMinLength,
+        `Reason must be at least ${POLICY.leave.reasonMinLength} characters`,
+      )
+      .max(
+        POLICY.leave.reasonMaxLength,
+        `Reason cannot exceed ${POLICY.leave.reasonMaxLength} characters`,
+      ),
   })
   .refine((v) => !v.startDate || !v.endDate || v.endDate >= v.startDate, {
     path: ["endDate"],

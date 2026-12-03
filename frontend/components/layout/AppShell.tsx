@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -126,10 +127,15 @@ function SidebarContent({
 
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
-      <div className="flex items-center gap-2 px-5 py-5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-full bg-sidebar-primary text-sm font-semibold text-sidebar-primary-foreground">
-          P
-        </div>
+      <div className="flex items-center gap-2.5 px-5 py-5">
+        <Image
+          src="/Pocomat Devineers Logo.jpg"
+          alt="Pocomat Devineers"
+          width={40}
+          height={40}
+          priority
+          className="h-10 w-10 shrink-0 rounded-lg bg-white object-contain p-0.5 shadow-sm"
+        />
         <div className="text-sm font-semibold leading-tight">
           POCOMAT
           <br />

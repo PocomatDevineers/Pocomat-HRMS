@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { shouldShowAttendanceStatus } from "@/lib/attendanceRules";
 import { getErrorMessage } from "@/lib/errorHelpers";
 import { downloadCSV, formatDateForExport } from "@/lib/exportUtils";
 import { attendanceService } from "@/services/attendanceService";
@@ -258,7 +259,7 @@ export default function ExportsPage() {
         employee: `${day.user.first_name} ${day.user.last_name}`.trim() || day.user.email,
         employee_id: day.user.employee_id,
         date: day.date,
-        status: day.status,
+        status: shouldShowAttendanceStatus(day) ? day.status : "",
         first_in: day.first_in ?? "",
         last_out: day.last_out ?? "",
         worked_minutes: day.worked_minutes,

@@ -123,7 +123,7 @@ function FilterContent({
               <SelectItem value="">All years</SelectItem>
               {years.map((year) => (
                 <SelectItem key={year} value={year.toString()}>
-                  {year}-{year + 1}
+                  {year}
                 </SelectItem>
               ))}
             </SelectContent>

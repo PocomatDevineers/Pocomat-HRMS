@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { isMockMode } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/errorHelpers";
+import { isWithinTravelProofWindow } from "@/lib/leaveRules";
+import { POLICY } from "@/lib/policy";
 import { leaveService } from "@/services/leaveService";
 import type { SessionUser } from "@/types/auth";
 import type { LeaveDocument, LeaveRequest } from "@/types/leave";
@@ -27,7 +29,9 @@ export function LeaveDocumentsSection({ request, currentUser, onDocumentsChanged
   const isRequester = request.requester.id === currentUser.id;
   const isAdmin = currentUser.role === "admin";
   const canViewDocuments = isRequester || isAdmin;
-  const canModifyDocuments = isRequester && request.status === "PENDING";
+  const travelWindowClosed =
+    request.reasonCategory === "travel" && !isWithinTravelProofWindow(request);
+  const canModifyDocuments = isRequester && request.status === "PENDING" && !travelWindowClosed;
 
   const [documents, setDocuments] = useState<LeaveDocument[]>([]);
   const [loading, setLoading] = useState(false);
@@ -104,7 +108,7 @@ export function LeaveDocumentsSection({ request, currentUser, onDocumentsChanged
               {uploading ? "Uploading..." : "Upload"}
               <input
                 type="file"
-                accept=".pdf,.jpg,.jpeg,.png"
+                accept={POLICY.leave.acceptedDocumentExtensions}
                 className="hidden"
                 disabled={uploading}
                 onChange={handleUpload}
@@ -113,7 +117,12 @@ export function LeaveDocumentsSection({ request, currentUser, onDocumentsChanged
           ) : null}
         </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-3">
+        {isRequester && request.status === "PENDING" && travelWindowClosed ? (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+            The same-day upload window for travel proof has closed.
+          </p>
+        ) : null}
         {!canViewDocuments ? (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <ShieldCheck className="h-4 w-4 shrink-0" />

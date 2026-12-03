@@ -18,6 +18,7 @@ import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useLeaveRequest } from "@/hooks/useLeaveRequest";
 import { getCurrentUser } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
+import { formatReasonCategory } from "@/lib/leaveRules";
 
 interface AdminRequestDetailPageProps {
   params: Promise<{ id: string }>;
@@ -128,6 +129,27 @@ function AdminRequestDetailContent({ params }: AdminRequestDetailPageProps) {
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Start date">{formatDate(request.startDate)}</Field>
                 <Field label="End date">{formatDate(request.endDate)}</Field>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Reason category">
+                  {formatReasonCategory(request.reasonCategory)}
+                </Field>
+                {request.allocations && request.allocations.length > 0 ? (
+                  <div>
+                    <div className="text-sm text-muted-foreground">Monthly allocation</div>
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      {request.allocations.map((a) => (
+                        <span
+                          key={a.month}
+                          className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-foreground"
+                        >
+                          {a.month}: {a.days}d
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
               </div>
 
               <Separator />

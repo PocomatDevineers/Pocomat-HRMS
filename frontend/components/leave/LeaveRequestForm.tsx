@@ -13,7 +13,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { getNonFieldError, mapFieldErrors } from "@/lib/errorHelpers";
+import { getErrorMessage, getNonFieldError, mapFieldErrors } from "@/lib/errorHelpers";
+import { POLICY } from "@/lib/policy";
 import { leaveRequestSchema, type LeaveRequestFormValues } from "@/schemas/leaveSchema";
 import type { LeaveType } from "@/types/leave";
 
@@ -27,14 +28,30 @@ interface LeaveRequestFormProps {
 }
 
 const FIELD_HEIGHT = "h-11 md:h-9";
-const MAX_FILES = 5;
-const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_FILES = POLICY.leave.documentMaxFiles;
+const MAX_BYTES = POLICY.leave.documentMaxBytes;
+const MAX_MB = Math.round(MAX_BYTES / (1024 * 1024));
+const FORM_FIELD_KEYS = new Set<string>([
+  "leaveTypeId",
+  "startDate",
+  "endDate",
+  "isHalfDay",
+  "reasonCategory",
+  "reason",
+]);
 
 const REASON_CATEGORY_ITEMS = [
   { value: "sick", label: "Sick / Medical" },
-  { value: "travel", label: "Travel" },
+  { value: "travel", label: "Travel / Far trip" },
   { value: "other", label: "Other" },
 ];
+
+function isAcceptedDocumentFile(file: File): boolean {
+  const mimeOk = (POLICY.leave.acceptedDocumentMimeTypes as readonly string[]).includes(file.type);
+  if (mimeOk) return true;
+  const lower = file.name.toLowerCase();
+  return [".pdf", ".jpg", ".jpeg", ".png"].some((ext) => lower.endsWith(ext));
+}
 
 export function LeaveRequestForm({
   leaveTypes,
@@ -65,13 +82,32 @@ export function LeaveRequestForm({
   );
 
   const handleChange = (field: keyof LeaveRequestFormValues, value: string | boolean) => {
-    setFormData((prev) => ({ ...prev, [field]: value }));
+    setFormData((prev) => {
+      const next = { ...prev, [field]: value };
+      if (field === "isHalfDay" && value === true && prev.startDate) {
+        next.endDate = prev.startDate;
+      }
+      if (field === "startDate" && prev.isHalfDay && typeof value === "string") {
+        next.endDate = value;
+      }
+      return next;
+    });
     if (errors[field]) {
       setErrors((prev) => {
         const next = { ...prev };
         delete next[field];
         return next;
       });
+    }
+    if (field === "isHalfDay" && value === true && errors.endDate) {
+      setErrors((prev) => {
+        const next = { ...prev };
+        delete next.endDate;
+        return next;
+      });
+    }
+    if (field === "reasonCategory" && fileError) {
+      setFileError("");
     }
     if (nonFieldError) setNonFieldError("");
   };
@@ -82,18 +118,31 @@ export function LeaveRequestForm({
     setFileError("");
     if (incoming.length === 0) return;
 
-    const combined = [...files, ...incoming].slice(0, MAX_FILES);
-    for (const f of combined) {
+    for (const f of incoming) {
+      if (f.size <= 0) {
+        setFileError(`${f.name} is empty.`);
+        return;
+      }
       if (f.size > MAX_BYTES) {
-        setFileError(`${f.name} exceeds the 5 MB limit.`);
+        setFileError(`${f.name} exceeds the ${MAX_MB} MB limit.`);
+        return;
+      }
+      if (!isAcceptedDocumentFile(f)) {
+        setFileError(`${f.name} must be a PDF, JPG, or PNG file.`);
         return;
       }
     }
+
+    const combined = [...files, ...incoming].slice(0, MAX_FILES);
     if (files.length + incoming.length > MAX_FILES) {
       setFileError(`Maximum ${MAX_FILES} proof documents per request.`);
     }
     setFiles(combined);
   };
+
+  const proofRequired = (POLICY.leave.proofRequiredCategories as readonly string[]).includes(
+    formData.reasonCategory,
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -101,6 +150,7 @@ export function LeaveRequestForm({
 
     setErrors({});
     setNonFieldError("");
+    setFileError("");
 
     const result = leaveRequestSchema.safeParse(formData);
     if (!result.success) {
@@ -113,24 +163,39 @@ export function LeaveRequestForm({
       return;
     }
 
+    if (proofRequired && files.length === 0) {
+      setFileError(
+        formData.reasonCategory === "sick"
+          ? "Please attach a medical bill or doctor's reference as proof."
+          : "Please attach a hotel bill dated the same day as the leave request.",
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
       await onSubmit(result.data, files);
     } catch (error) {
-      const fieldErrors = mapFieldErrors(error);
-      if (fieldErrors) setErrors(fieldErrors);
+      const allFieldErrors = mapFieldErrors(error);
+      const visibleFieldErrors: Record<string, string> = {};
+      if (allFieldErrors) {
+        for (const [k, v] of Object.entries(allFieldErrors)) {
+          if (FORM_FIELD_KEYS.has(k)) visibleFieldErrors[k] = v;
+        }
+      }
+      const hasVisibleFieldErrors = Object.keys(visibleFieldErrors).length > 0;
+      if (hasVisibleFieldErrors) setErrors(visibleFieldErrors);
 
       const nonField = getNonFieldError(error);
-      if (nonField) setNonFieldError(nonField);
-
-      if (!fieldErrors && !nonField) throw error;
+      if (nonField) {
+        setNonFieldError(nonField);
+      } else if (!hasVisibleFieldErrors) {
+        setNonFieldError(getErrorMessage(error));
+      }
     } finally {
       setSubmitting(false);
     }
   };
-
-  const proofRequired =
-    formData.reasonCategory === "sick" || formData.reasonCategory === "travel";
 
   return (
     <form
@@ -240,6 +305,7 @@ export function LeaveRequestForm({
             id="endDate"
             className={FIELD_HEIGHT}
             value={formData.endDate}
+            disabled={formData.isHalfDay}
             onChange={(e) => handleChange("endDate", e.target.value)}
             aria-invalid={!!errors.endDate}
             aria-describedby={errors.endDate ? "endDate-error" : undefined}
@@ -276,15 +342,17 @@ export function LeaveRequestForm({
       <div className="space-y-2">
         <Label htmlFor="reason">
           Reason <span className="text-destructive">*</span>{" "}
-          <span className="text-xs font-normal text-muted-foreground">(min 10 characters)</span>
+          <span className="text-xs font-normal text-muted-foreground">
+            (min {POLICY.leave.reasonMinLength} characters)
+          </span>
         </Label>
         <Textarea
           id="reason"
           value={formData.reason}
           onChange={(e) => handleChange("reason", e.target.value)}
-          placeholder="Briefly explain the reason for your leave (at least 10 characters)"
+          placeholder={`Briefly explain the reason for your leave (at least ${POLICY.leave.reasonMinLength} characters)`}
           rows={4}
-          maxLength={1000}
+          maxLength={POLICY.leave.reasonMaxLength}
           aria-invalid={!!errors.reason}
           aria-describedby={errors.reason ? "reason-error" : undefined}
         />
@@ -292,24 +360,33 @@ export function LeaveRequestForm({
           <span id="reason-error" className={errors.reason ? "text-destructive" : undefined}>
             {errors.reason ?? ""}
           </span>
-          <span>{formData.reason.length}/1000</span>
+          <span>
+            {formData.reason.length}/{POLICY.leave.reasonMaxLength}
+          </span>
         </div>
       </div>
 
       <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3">
         <div className="flex items-center justify-between gap-2">
           <Label htmlFor="proofFiles" className="text-sm font-medium">
-            Proof documents {proofRequired ? "(required before Admin approval)" : "(optional)"}
+            Proof documents{" "}
+            {proofRequired ? (
+              <span className="text-destructive">*</span>
+            ) : (
+              <span className="font-normal text-muted-foreground">(optional)</span>
+            )}
           </Label>
-          <span className="text-xs text-muted-foreground">PDF, JPG, PNG · max 5 MB</span>
+          <span className="text-xs text-muted-foreground">
+            PDF, JPG, PNG · max {MAX_MB} MB
+          </span>
         </div>
         {formData.reasonCategory === "travel" ? (
           <p className="text-xs text-amber-700 dark:text-amber-300">
-            Travel proof must be uploaded today (same business day in Nepal time).
+            Requires a hotel bill dated the same day as the leave request (must be uploaded today).
           </p>
         ) : formData.reasonCategory === "sick" ? (
           <p className="text-xs text-muted-foreground">
-            Sick leave requires at least one supporting document before an Admin can approve it.
+            Requires a medical bill or a doctor&apos;s reference as proof.
           </p>
         ) : null}
         <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted">
@@ -318,13 +395,17 @@ export function LeaveRequestForm({
           <input
             id="proofFiles"
             type="file"
-            accept=".pdf,.jpg,.jpeg,.png"
+            accept={POLICY.leave.acceptedDocumentExtensions}
             multiple
             className="hidden"
             onChange={handleFilesSelected}
           />
         </label>
-        {fileError ? <p className="text-xs text-destructive">{fileError}</p> : null}
+        {fileError ? (
+          <p className="text-xs text-destructive" role="alert">
+            {fileError}
+          </p>
+        ) : null}
         {files.length > 0 ? (
           <ul className="space-y-1 pt-1">
             {files.map((f, idx) => (
@@ -348,7 +429,8 @@ export function LeaveRequestForm({
       </div>
 
       <div className="rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground">
-        Working days are calculated by the system per calendar month based on company rules (Sat &amp; Sun off).
+        Working days are calculated by the system per calendar month based on company rules (
+        {POLICY.workingDays.label}, {POLICY.workingDays.weeklyOffLabel} off).
       </div>
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

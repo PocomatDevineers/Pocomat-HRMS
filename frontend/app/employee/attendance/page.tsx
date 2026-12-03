@@ -11,32 +11,20 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  ATTENDANCE_DISPLAY_STATUSES,
+  formatAttendanceStatusLabel,
+  formatFullDayReference,
+  formatWorkedMinutes,
+  isFullAttendanceDay,
+  shouldShowAttendanceStatus,
+  type VisibleAttendanceStatus,
+} from "@/lib/attendanceRules";
+import { formatTimeInTimezone, getBusinessTodayIso, parseISO } from "@/lib/dates";
 import { getErrorMessage } from "@/lib/errorHelpers";
+import { POLICY } from "@/lib/policy";
 import { attendanceService } from "@/services/attendanceService";
 import type { AttendanceCorrection, AttendanceDay, AttendanceStatus } from "@/types/attendance";
-
-const STATUS_BADGE: Record<AttendanceStatus, { label: string; className: string }> = {
-  present: { label: "Present", className: "bg-emerald-100 text-emerald-800" },
-  late: { label: "Late", className: "bg-amber-100 text-amber-800" },
-  half_day: { label: "Half Day", className: "bg-blue-100 text-blue-800" },
-  incomplete: { label: "Incomplete", className: "bg-orange-100 text-orange-800" },
-  absent: { label: "Absent", className: "bg-red-100 text-red-800" },
-  on_leave: { label: "On Leave", className: "bg-purple-100 text-purple-800" },
-  holiday: { label: "Holiday", className: "bg-teal-100 text-teal-800" },
-  weekly_off: { label: "Weekly Off", className: "bg-gray-100 text-gray-700" },
-};
-
-function formatTime(iso: string | null) {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
-function formatWorked(minutes: number) {
-  if (!minutes) return "—";
-  const hrs = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-  return `${hrs}h ${mins}m`;
-}
 
 export default function EmployeeAttendancePage() {
   const [dateFrom, setDateFrom] = useState("");
@@ -51,9 +39,9 @@ export default function EmployeeAttendancePage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const now = new Date();
-    setDateFrom(format(startOfMonth(now), "yyyy-MM-dd"));
-    setDateTo(format(endOfMonth(now), "yyyy-MM-dd"));
+    const todayDate = parseISO(getBusinessTodayIso());
+    setDateFrom(format(startOfMonth(todayDate), "yyyy-MM-dd"));
+    setDateTo(format(endOfMonth(todayDate), "yyyy-MM-dd"));
   }, []);
 
   const load = useCallback(async () => {
@@ -85,7 +73,7 @@ export default function EmployeeAttendancePage() {
     load();
   }, [load]);
 
-  const presentCount = days.filter((d) => d.status === "present" || d.status === "late").length;
+  const presentCount = days.filter(isFullAttendanceDay).length;
   const absentCount = days.filter((d) => d.status === "absent").length;
   const leaveCount = days.filter((d) => d.status === "on_leave").length;
   const totalMinutes = days.reduce((acc, d) => acc + d.worked_minutes, 0);
@@ -94,7 +82,7 @@ export default function EmployeeAttendancePage() {
     <div className="space-y-6">
       <PageHeader
         title="My Attendance"
-        description="View your daily biometric attendance logs, hours worked, and corrections"
+        description={`View your daily biometric attendance logs, hours worked, and corrections · Working hours: ${POLICY.workingHours.label} (${POLICY.workingDays.label})`}
       />
 
       <Card className="p-4">
@@ -135,7 +123,7 @@ export default function EmployeeAttendancePage() {
               className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
             >
               <option value="all">All Statuses</option>
-              {Object.entries(STATUS_BADGE).map(([val, meta]) => (
+              {Object.entries(ATTENDANCE_DISPLAY_STATUSES).map(([val, meta]) => (
                 <option key={val} value={val}>
                   {meta.label}
                 </option>
@@ -160,7 +148,10 @@ export default function EmployeeAttendancePage() {
         </Card>
         <Card className="p-4">
           <p className="text-xs text-muted-foreground">Total Worked (page)</p>
-          <p className="mt-1 text-2xl font-bold">{formatWorked(totalMinutes)}</p>
+          <p className="mt-1 text-2xl font-bold">{formatWorkedMinutes(totalMinutes)}</p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            Full day: {formatFullDayReference()}
+          </p>
         </Card>
       </div>
 
@@ -193,10 +184,11 @@ export default function EmployeeAttendancePage() {
                 </thead>
                 <tbody className="divide-y">
                   {days.map((day) => {
-                    const badge = STATUS_BADGE[day.status] ?? {
-                      label: day.status,
-                      className: "bg-muted text-foreground",
-                    };
+                    const showStatus = shouldShowAttendanceStatus(day);
+                    const badge =
+                      showStatus && day.status in ATTENDANCE_DISPLAY_STATUSES
+                        ? ATTENDANCE_DISPLAY_STATUSES[day.status as VisibleAttendanceStatus]
+                        : null;
                     return (
                       <tr key={day.id} className="hover:bg-muted/20">
                         <td className="px-4 py-3 font-medium">
@@ -206,13 +198,21 @@ export default function EmployeeAttendancePage() {
                           </div>
                         </td>
                         <td className="px-4 py-3">
-                          <Badge className={badge.className} variant="secondary">
-                            {badge.label}
-                          </Badge>
+                          {badge ? (
+                            <Badge className={badge.className} variant="secondary">
+                              {badge.label}
+                            </Badge>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
                         </td>
-                        <td className="px-4 py-3 font-mono text-xs">{formatTime(day.first_in)}</td>
-                        <td className="px-4 py-3 font-mono text-xs">{formatTime(day.last_out)}</td>
-                        <td className="px-4 py-3">{formatWorked(day.worked_minutes)}</td>
+                        <td className="px-4 py-3 font-mono text-xs">
+                          {formatTimeInTimezone(day.first_in)}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-xs">
+                          {formatTimeInTimezone(day.last_out)}
+                        </td>
+                        <td className="px-4 py-3">{formatWorkedMinutes(day.worked_minutes)}</td>
                         <td className="px-4 py-3 text-xs text-muted-foreground">
                           <span className="inline-flex items-center gap-1 capitalize">
                             {day.is_corrected ? (
@@ -239,22 +239,33 @@ export default function EmployeeAttendancePage() {
             Recent Corrections
           </h3>
           <div className="space-y-2">
-            {corrections.map((c) => (
-              <div
-                key={c.id}
-                className="flex flex-col justify-between gap-2 rounded-lg border p-3 text-sm sm:flex-row sm:items-center"
-              >
-                <div>
-                  <p className="font-medium">
-                    {c.date} {c.status_override ? `→ ${c.status_override}` : ""}
-                  </p>
-                  <p className="text-xs text-muted-foreground">{c.reason}</p>
+            {corrections.map((c) => {
+              const statusText = c.status_override
+                ? formatAttendanceStatusLabel(c.status_override)
+                : null;
+              const timeParts = [
+                c.corrected_first_in ? `In ${formatTimeInTimezone(c.corrected_first_in)}` : null,
+                c.corrected_last_out ? `Out ${formatTimeInTimezone(c.corrected_last_out)}` : null,
+              ].filter(Boolean);
+              return (
+                <div
+                  key={c.id}
+                  className="flex flex-col justify-between gap-2 rounded-lg border p-3 text-sm sm:flex-row sm:items-center"
+                >
+                  <div>
+                    <p className="font-medium">
+                      {c.date}
+                      {statusText && statusText !== "—" ? ` → ${statusText}` : ""}
+                      {timeParts.length > 0 ? ` (${timeParts.join(", ")})` : ""}
+                    </p>
+                    <p className="text-xs text-muted-foreground">{c.reason}</p>
+                  </div>
+                  <span className="text-xs text-muted-foreground">
+                    By {c.created_by.first_name} {c.created_by.last_name}
+                  </span>
                 </div>
-                <span className="text-xs text-muted-foreground">
-                  By {c.created_by.first_name} {c.created_by.last_name}
-                </span>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </Card>
       ) : null}

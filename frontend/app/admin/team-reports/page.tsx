@@ -23,6 +23,7 @@ import {
 import { DailyReportTable } from "@/components/daily-report/DailyReportTable";
 import { ReportReviewDialog } from "@/components/daily-report/ReportReviewDialog";
 import { useDailyReports } from "@/hooks/useDailyReports";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { getCurrentUser } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/errorHelpers";
 import { dailyReportService } from "@/services/dailyReportService";
@@ -35,7 +36,7 @@ import type {
 const defaultFilters: ReportListParams = { page: 1, pageSize: 20 };
 
 export default function TeamReportsPage() {
-  const currentUser = getCurrentUser();
+  const currentUser = useCurrentUser() ?? getCurrentUser();
   const [filters, setFilters] = useState<ReportListParams>(defaultFilters);
   const [selected, setSelected] = useState<DailyReport | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -91,7 +92,9 @@ export default function TeamReportsPage() {
       setReviewOpen(false);
       setReviewing(null);
     } catch (err) {
-      setActionError(getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      setActionError(msg);
+      throw new Error(msg);
     } finally {
       setActionPending(false);
     }

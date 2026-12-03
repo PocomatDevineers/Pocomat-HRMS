@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { CheckCircle2, ClipboardList, Plus, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { CheckCircle2, ClipboardList, Clock, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -24,8 +24,11 @@ import {
 import { DailyReportTable } from "@/components/daily-report/DailyReportTable";
 import { ReportReviewDialog } from "@/components/daily-report/ReportReviewDialog";
 import { useDailyReports, useReportProjects, useReportTasks, type ReportListKind } from "@/hooks/useDailyReports";
+import { isMockMode } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/errorHelpers";
+import { POLICY } from "@/lib/policy";
 import { dailyReportService } from "@/services/dailyReportService";
+import { notificationService } from "@/services/notificationService";
 import type {
   CreateReportPayload,
   CreateReviewPayload,
@@ -33,6 +36,7 @@ import type {
   ReportListParams,
   ReportUser,
 } from "@/types/dailyReport";
+import type { NotificationItem } from "@/types/notification";
 
 interface Props {
   variant: "employee" | "admin";
@@ -56,6 +60,30 @@ export function DailyReportsClient({ variant, currentUser }: Props) {
   const [actionPending, setActionPending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [reminders, setReminders] = useState<NotificationItem[]>([]);
+
+  useEffect(() => {
+    if (!isEmployee || isMockMode() || !currentUser.id) return;
+    let active = true;
+    notificationService
+      .getNotifications({ type: "report_reminder", is_read: false, page_size: 3 })
+      .then((res) => {
+        if (active) setReminders(res.results);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isEmployee, currentUser.id]);
+
+  async function dismissReminder(id: string) {
+    setReminders((prev) => prev.filter((r) => r.id !== id));
+    try {
+      await notificationService.markAsRead(id);
+    } catch {
+      /* ignore */
+    }
+  }
 
   const { data, loading, error, reload } = useDailyReports(kind, filters, currentUser.id);
   const projectsState = useReportProjects();
@@ -146,10 +174,21 @@ export function DailyReportsClient({ variant, currentUser }: Props) {
   }
 
   async function handleReview(id: string, payload: CreateReviewPayload) {
-    await runAction(
-      () => dailyReportService.reviewReport(id, payload, currentUser),
-      payload.status === "approved" ? "Report approved." : "Change request sent to the author.",
-    );
+    setActionPending(true);
+    setActionError(null);
+    try {
+      await dailyReportService.reviewReport(id, payload, currentUser);
+      setNotice(
+        payload.status === "approved" ? "Report approved." : "Change request sent to the author.",
+      );
+      reload();
+    } catch (err) {
+      const msg = getErrorMessage(err);
+      setActionError(msg);
+      throw new Error(msg);
+    } finally {
+      setActionPending(false);
+    }
   }
 
   return (
@@ -159,7 +198,7 @@ export function DailyReportsClient({ variant, currentUser }: Props) {
         title={isEmployee ? "Daily Reports" : "Team Daily Reports"}
         description={
           isEmployee
-            ? "Record your progress, keep a dated history of your work and share it with your reviewer."
+            ? `Submit before ${POLICY.dailyReport.deadlineLabel} each working day. Reports remain editable on the report date and for ${POLICY.dailyReport.editCutoffDays} day after.`
             : "Review submitted work, give feedback and keep the whole team aligned."
         }
         actions={
@@ -171,6 +210,29 @@ export function DailyReportsClient({ variant, currentUser }: Props) {
           ) : undefined
         }
       />
+
+      {isEmployee &&
+        reminders.map((reminder) => (
+          <div
+            key={reminder.id}
+            className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-100"
+            role="status"
+          >
+            <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" />
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">{reminder.title}</p>
+              <p className="text-xs opacity-90">{reminder.message}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => dismissReminder(reminder.id)}
+              aria-label="Dismiss reminder"
+              className="rounded p-0.5 hover:bg-amber-200/50 dark:hover:bg-amber-900/50"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        ))}
 
       {notice && (
         <div className="mb-4 flex items-center gap-2 rounded-xl border border-primary/20 bg-secondary/70 px-4 py-3 text-sm font-medium text-primary">

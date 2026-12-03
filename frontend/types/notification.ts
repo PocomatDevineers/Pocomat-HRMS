@@ -1,6 +1,18 @@
+export type NotificationType =
+  | "report_submitted"
+  | "report_reviewed"
+  | "report_reminder"
+  | "leave_requested"
+  | "leave_decided"
+  | "leave_cancelled"
+  | "project_member_added"
+  | "project_member_removed"
+  | "attendance_corrected"
+  | (string & {});
+
 export interface NotificationItem {
   id: string;
-  type: string;
+  type: NotificationType;
   title: string;
   message: string;
   related_object_type: string;

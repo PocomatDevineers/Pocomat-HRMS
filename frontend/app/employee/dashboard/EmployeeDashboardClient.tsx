@@ -2,6 +2,14 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import {
+  formatAttendanceStatusLabel,
+  formatFullDayReference,
+  formatWorkedMinutes,
+  shouldShowAttendanceStatus,
+} from "@/lib/attendanceRules";
+import { formatTimeInTimezone } from "@/lib/dates";
+import { POLICY } from "@/lib/policy";
 import type { AttendanceDay } from "@/types/attendance";
 import type { DailyReport } from "@/types/dailyReport";
 import type { LeaveBalance } from "@/types/leave";
@@ -126,10 +134,18 @@ export default function EmployeeDashboardClient({
   const firstName = p?.first_name ?? user.email.split("@")[0];
 
   // Aggregate leave balance (sum across all types)
-  const totalAllocated = leaveBalances.reduce((s, b) => s + b.allocatedDays, 0);
-  const totalUsed = leaveBalances.reduce((s, b) => s + b.usedDays, 0);
-  const totalPending = leaveBalances.reduce((s, b) => s + b.pendingDays, 0);
-  const totalRemaining = leaveBalances.reduce((s, b) => s + b.remainingDays, 0);
+  const formatDays = (n: number) => Number(n.toFixed(1));
+  const totalAllocated = formatDays(leaveBalances.reduce((s, b) => s + b.allocatedDays, 0));
+  const totalCarried = formatDays(leaveBalances.reduce((s, b) => s + b.carriedInDays, 0));
+  const totalMonthly = formatDays(
+    leaveBalances.reduce(
+      (s, b) => s + (b.monthlyAllowance > 0 ? b.monthlyAllowance : Math.max(0, b.allocatedDays - b.carriedInDays)),
+      0,
+    ),
+  );
+  const totalUsed = formatDays(leaveBalances.reduce((s, b) => s + b.usedDays, 0));
+  const totalPending = formatDays(leaveBalances.reduce((s, b) => s + b.pendingDays, 0));
+  const totalRemaining = formatDays(leaveBalances.reduce((s, b) => s + b.remainingDays, 0));
 
   const donutSegments: Segment[] = [
     { key: "used", value: totalUsed, color: "var(--muted-foreground)" },
@@ -159,15 +175,17 @@ export default function EmployeeDashboardClient({
       : []),
   ];
 
-  const attendanceLabel = todayAttendance
-    ? todayAttendance.status.replace("_", " ").replace(/\b\w/g, (c) => c.toUpperCase())
-    : "Not Recorded";
-  const firstInText = todayAttendance?.first_in
-    ? new Date(todayAttendance.first_in).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-    : "—";
+  const firstInText = formatTimeInTimezone(todayAttendance?.first_in);
+  const lastOutText = formatTimeInTimezone(todayAttendance?.last_out);
   const workedText = todayAttendance?.worked_minutes
-    ? `${Math.floor(todayAttendance.worked_minutes / 60)}h ${todayAttendance.worked_minutes % 60}m`
+    ? formatWorkedMinutes(todayAttendance.worked_minutes)
     : "0h 0m";
+  const showTodayStatus = todayAttendance ? shouldShowAttendanceStatus(todayAttendance) : false;
+  const attendanceLabel = !todayAttendance
+    ? "Not Recorded"
+    : showTodayStatus
+      ? formatAttendanceStatusLabel(todayAttendance.status)
+      : workedText;
 
   // Stat cards
   const statCards = [
@@ -183,19 +201,19 @@ export default function EmployeeDashboardClient({
           </svg>
         </div>
       ),
-      badge: (
+      badge: showTodayStatus ? (
         <span className="inline-flex items-center gap-1 text-xs font-semibold text-primary">
           <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
             <path d="M20 6L9 17l-5-5" />
           </svg>
         </span>
-      ),
+      ) : null,
       href: "/employee/attendance",
     },
     {
       label: "Worked Hours Today",
       value: workedText,
-      sub: "Reference: 5h 00m",
+      sub: `Full day: ${formatFullDayReference()} (${POLICY.workingHours.label})`,
       icon: (
         <div className="w-11 h-11 rounded-xl bg-blue-50 flex items-center justify-center shrink-0">
           <svg className="w-5 h-5 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -359,19 +377,35 @@ export default function EmployeeDashboardClient({
           <div className="space-y-3">
             {/* Clock In */}
             <div className="flex items-center gap-3">
-              <div className="w-7 h-7 rounded-full bg-primary flex items-center justify-center shrink-0">
-                <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                  <path d="M20 6L9 17l-5-5" />
-                </svg>
+              <div
+                className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
+                  todayAttendance?.first_in
+                    ? "bg-primary"
+                    : "border-2 border-border bg-muted"
+                }`}
+              >
+                {todayAttendance?.first_in ? (
+                  <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                    <path d="M20 6L9 17l-5-5" />
+                  </svg>
+                ) : (
+                  <div className="w-2 h-2 rounded-full bg-muted-foreground/40" />
+                )}
               </div>
               <div className="flex-1">
                 <p className="text-xs font-semibold text-foreground">Clock In</p>
                 <p className="text-xs text-muted-foreground">
-                  {now ? now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }) : "--:--"}
+                  {todayAttendance?.first_in ? firstInText : "--:--"}
                 </p>
               </div>
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-secondary text-primary text-[10px] font-bold border border-primary/20">
-                On Time
+              <span
+                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                  todayAttendance?.first_in
+                    ? "bg-secondary text-primary font-bold border border-primary/20"
+                    : "bg-muted text-muted-foreground"
+                }`}
+              >
+                {todayAttendance?.first_in ? "Recorded" : "Not recorded"}
               </span>
             </div>
 
@@ -380,15 +414,39 @@ export default function EmployeeDashboardClient({
 
             {/* Clock Out */}
             <div className="flex items-center gap-3">
-              <div className="w-7 h-7 rounded-full border-2 border-border bg-muted flex items-center justify-center shrink-0">
-                <div className="w-2 h-2 rounded-full bg-muted-foreground/40" />
+              <div
+                className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
+                  todayAttendance?.last_out
+                    ? "bg-primary"
+                    : "border-2 border-border bg-muted"
+                }`}
+              >
+                {todayAttendance?.last_out ? (
+                  <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                    <path d="M20 6L9 17l-5-5" />
+                  </svg>
+                ) : (
+                  <div className="w-2 h-2 rounded-full bg-muted-foreground/40" />
+                )}
               </div>
               <div className="flex-1">
                 <p className="text-xs font-semibold text-foreground">Clock Out</p>
-                <p className="text-xs text-muted-foreground">--:--</p>
+                <p className="text-xs text-muted-foreground">
+                  {todayAttendance?.last_out ? lastOutText : "--:--"}
+                </p>
               </div>
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-muted text-muted-foreground text-[10px] font-semibold">
-                Pending
+              <span
+                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                  todayAttendance?.last_out
+                    ? "bg-secondary text-primary font-bold border border-primary/20"
+                    : "bg-muted text-muted-foreground"
+                }`}
+              >
+                {todayAttendance?.last_out
+                  ? "Recorded"
+                  : todayAttendance?.first_in
+                    ? "Pending"
+                    : "Not recorded"}
               </span>
             </div>
 
@@ -452,15 +510,15 @@ export default function EmployeeDashboardClient({
             <LeaveDonut
               total={totalAllocated}
               segments={donutSegments}
-              centerValue={Math.round(totalRemaining)}
+              centerValue={totalRemaining}
             />
 
             {/* Legend */}
             <div className="space-y-2.5 flex-1">
               {[
-                { label: "Available", value: Math.round(totalRemaining), color: "bg-primary" },
-                { label: "Used", value: Math.round(totalUsed), color: "bg-muted-foreground" },
-                { label: "Pending", value: Math.round(totalPending), color: "bg-orange-400" },
+                { label: "Available", value: totalRemaining, color: "bg-primary" },
+                { label: "Used", value: totalUsed, color: "bg-muted-foreground" },
+                { label: "Pending", value: totalPending, color: "bg-orange-400" },
               ].map((item) => (
                 <div key={item.label} className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
@@ -470,6 +528,10 @@ export default function EmployeeDashboardClient({
                   <span className="text-xs font-bold text-foreground">{item.value}</span>
                 </div>
               ))}
+              <div className="pt-1 border-t border-border text-[11px] text-muted-foreground flex justify-between">
+                <span>This month: {totalMonthly}d</span>
+                <span>Carried: {totalCarried}d</span>
+              </div>
             </div>
           </div>
 

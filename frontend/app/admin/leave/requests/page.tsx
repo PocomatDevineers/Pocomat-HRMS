@@ -95,7 +95,7 @@ function AdminRequestsContent() {
     <div className="space-y-6 p-4 md:p-6 lg:p-8">
       <PageHeader
         title="Leave Requests"
-        description="Review and manage all team leave requests"
+        description="View team leave requests (HR administrators approve or reject)"
       />
 
       <LeaveFilters

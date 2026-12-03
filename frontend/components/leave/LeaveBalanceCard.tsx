@@ -3,6 +3,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { POLICY } from "@/lib/policy";
 import type { LeaveBalance } from "@/types/leave";
 
 interface LeaveBalanceCardProps {
@@ -11,7 +12,22 @@ interface LeaveBalanceCardProps {
 }
 
 export function LeaveBalanceCard({ balance, className = "" }: LeaveBalanceCardProps) {
-  const { leaveType, allocatedDays, carriedInDays, usedDays, pendingDays, remainingDays } = balance;
+  const {
+    leaveType,
+    monthlyAllowance,
+    allocatedDays,
+    carriedInDays,
+    usedDays,
+    pendingDays,
+    remainingDays,
+  } = balance;
+
+  const currentMonthDays =
+    monthlyAllowance > 0
+      ? monthlyAllowance
+      : Math.max(0, allocatedDays - carriedInDays);
+  const supportsCarryOver = Boolean(leaveType.carriesOver) || carriedInDays > 0;
+  const maxCarryDays = leaveType.carryOverMaxDays ?? POLICY.leave.casualCarryOverMaxDays;
 
   const usedPercent = allocatedDays > 0 ? (usedDays / allocatedDays) * 100 : 0;
   const pendingPercent = allocatedDays > 0 ? (pendingDays / allocatedDays) * 100 : 0;
@@ -23,11 +39,11 @@ export function LeaveBalanceCard({ balance, className = "" }: LeaveBalanceCardPr
         <div className="flex items-start justify-between gap-2">
           <div>
             <CardTitle className="text-base md:text-lg">{leaveType.name}</CardTitle>
-            {carriedInDays > 0 ? (
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Includes +{carriedInDays} carried over
-              </p>
-            ) : null}
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {supportsCarryOver
+                ? `Carries over up to ${maxCarryDays} unused day${maxCarryDays === 1 ? "" : "s"} to next month`
+                : "Renews monthly · no carry-over"}
+            </p>
           </div>
           <Badge variant={leaveType.isPaid ? "default" : "secondary"} className="shrink-0">
             {leaveType.isPaid ? "Paid" : "Unpaid"}
@@ -61,6 +77,19 @@ export function LeaveBalanceCard({ balance, className = "" }: LeaveBalanceCardPr
                   }}
                 />
               </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted/40 p-2.5 text-xs">
+            <div>
+              <span className="text-muted-foreground">This month: </span>
+              <span className="font-semibold text-foreground">{currentMonthDays}d</span>
+            </div>
+            <div className="text-right">
+              <span className="text-muted-foreground">Carried over: </span>
+              <span className="font-semibold text-foreground">
+                {supportsCarryOver ? `${carriedInDays}d` : "—"}
+              </span>
             </div>
           </div>
 

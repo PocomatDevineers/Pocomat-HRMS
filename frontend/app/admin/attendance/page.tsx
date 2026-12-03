@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { endOfMonth, format, startOfMonth } from "date-fns";
 import {
   CheckCircle2,
+  CircleAlert,
   Cpu,
   Edit3,
   Link2,
@@ -32,7 +33,23 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
+import {
+  ATTENDANCE_DISPLAY_STATUSES,
+  canCorrectAttendanceDay,
+  formatAttendanceStatusLabel,
+  formatWorkedMinutes,
+  getCorrectionWindowBounds,
+  shouldShowAttendanceStatus,
+} from "@/lib/attendanceRules";
+import {
+  formatTimeInTimezone,
+  getBusinessTodayIso,
+  parseISO,
+  toBusinessDateTimeIso,
+  toTimeInputValueInTimezone,
+} from "@/lib/dates";
 import { getErrorMessage } from "@/lib/errorHelpers";
+import { POLICY } from "@/lib/policy";
 import { attendanceService } from "@/services/attendanceService";
 import { departmentService } from "@/services/departmentService";
 import { userService } from "@/services/userService";
@@ -47,31 +64,11 @@ import type {
 import type { Department } from "@/types/department";
 import type { User } from "@/types/user";
 
-const STATUS_BADGE: Record<AttendanceStatus, { label: string; className: string }> = {
-  present: { label: "Present", className: "bg-emerald-100 text-emerald-800" },
-  late: { label: "Late", className: "bg-amber-100 text-amber-800" },
-  half_day: { label: "Half Day", className: "bg-blue-100 text-blue-800" },
-  incomplete: { label: "Incomplete", className: "bg-orange-100 text-orange-800" },
-  absent: { label: "Absent", className: "bg-red-100 text-red-800" },
-  on_leave: { label: "On Leave", className: "bg-purple-100 text-purple-800" },
-  holiday: { label: "Holiday", className: "bg-teal-100 text-teal-800" },
-  weekly_off: { label: "Weekly Off", className: "bg-gray-100 text-gray-700" },
-};
-
-function formatTime(iso: string | null) {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
-function formatWorked(minutes: number) {
-  if (!minutes) return "—";
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-}
-
 export default function AdminAttendancePage() {
   const currentUser = useCurrentUser();
   const isAdmin = currentUser?.role === "admin";
 
+  const [businessToday, setBusinessToday] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [deptId, setDeptId] = useState("");
@@ -95,8 +92,11 @@ export default function AdminAttendancePage() {
   const [corrOpen, setCorrOpen] = useState(false);
   const [corrUserId, setCorrUserId] = useState("");
   const [corrDate, setCorrDate] = useState("");
+  const [corrFirstIn, setCorrFirstIn] = useState("");
+  const [corrLastOut, setCorrLastOut] = useState("");
   const [corrStatus, setCorrStatus] = useState<string>("");
   const [corrReason, setCorrReason] = useState("");
+  const [corrError, setCorrError] = useState<string | null>(null);
   const [corrSaving, setCorrSaving] = useState(false);
 
   // Recompute modal
@@ -120,10 +120,11 @@ export default function AdminAttendancePage() {
   const [mapSaving, setMapSaving] = useState(false);
 
   useEffect(() => {
-    const now = new Date();
-    const start = format(startOfMonth(now), "yyyy-MM-dd");
-    const end = format(endOfMonth(now), "yyyy-MM-dd");
-    const todayIso = format(now, "yyyy-MM-dd");
+    const todayIso = getBusinessTodayIso();
+    const todayDate = parseISO(todayIso);
+    const start = format(startOfMonth(todayDate), "yyyy-MM-dd");
+    const end = format(endOfMonth(todayDate), "yyyy-MM-dd");
+    setBusinessToday(todayIso);
     setDateFrom(start);
     setDateTo(end);
     setRecompFrom(todayIso);
@@ -189,23 +190,45 @@ export default function AdminAttendancePage() {
     loadAttendance();
   }, [loadAttendance]);
 
+  function openNewCorrection() {
+    setCorrUserId("");
+    setCorrDate(businessToday || getBusinessTodayIso());
+    setCorrFirstIn("");
+    setCorrLastOut("");
+    setCorrStatus("");
+    setCorrReason("");
+    setCorrError(null);
+    setCorrOpen(true);
+  }
+
   async function handleSaveCorrection(e: React.FormEvent) {
     e.preventDefault();
-    if (!corrUserId || !corrDate || !corrReason.trim()) return;
+    if (!corrUserId || !corrDate) {
+      setCorrError("Please select an employee and date.");
+      return;
+    }
     setCorrSaving(true);
+    setCorrError(null);
     try {
       await attendanceService.createCorrection({
         user_id: corrUserId,
         date: corrDate,
+        corrected_first_in: corrFirstIn ? toBusinessDateTimeIso(corrDate, corrFirstIn) : null,
+        corrected_last_out: corrLastOut ? toBusinessDateTimeIso(corrDate, corrLastOut) : null,
         status_override: corrStatus ? (corrStatus as AttendanceStatus) : null,
         reason: corrReason.trim(),
       });
       toast.success("Attendance correction recorded");
       setCorrOpen(false);
+      setCorrFirstIn("");
+      setCorrLastOut("");
+      setCorrStatus("");
       setCorrReason("");
       await loadAttendance();
     } catch (err) {
-      toast.error(getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      setCorrError(msg);
+      toast.error(msg);
     } finally {
       setCorrSaving(false);
     }
@@ -279,7 +302,7 @@ export default function AdminAttendancePage() {
     <div className="space-y-6">
       <PageHeader
         title="Team Attendance"
-        description="Monitor attendance records, corrections, and biometric device mappings"
+        description={`Monitor attendance records, corrections, and biometric device mappings · Working hours: ${POLICY.workingHours.label} (${POLICY.workingDays.label})`}
         actions={
           isAdmin ? (
             <div className="flex flex-wrap gap-2">
@@ -287,7 +310,7 @@ export default function AdminAttendancePage() {
                 <RefreshCw className="mr-1.5 h-4 w-4" />
                 Recompute
               </Button>
-              <Button size="sm" onClick={() => setCorrOpen(true)}>
+              <Button size="sm" onClick={openNewCorrection}>
                 <Edit3 className="mr-1.5 h-4 w-4" />
                 New Correction
               </Button>
@@ -378,7 +401,7 @@ export default function AdminAttendancePage() {
               className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
             >
               <option value="all">All Statuses</option>
-              {Object.entries(STATUS_BADGE).map(([val, meta]) => (
+              {Object.entries(ATTENDANCE_DISPLAY_STATUSES).map(([val, meta]) => (
                 <option key={val} value={val}>
                   {meta.label}
                 </option>
@@ -428,13 +451,17 @@ export default function AdminAttendancePage() {
                     </thead>
                     <tbody className="divide-y">
                       {teamDays.map((day) => {
-                        const badge = STATUS_BADGE[day.status] ?? {
-                          label: day.status,
-                          className: "bg-muted text-foreground",
-                        };
+                        const showStatus = shouldShowAttendanceStatus(day);
+                        const badge =
+                          showStatus && day.status in ATTENDANCE_DISPLAY_STATUSES
+                            ? ATTENDANCE_DISPLAY_STATUSES[
+                                day.status as keyof typeof ATTENDANCE_DISPLAY_STATUSES
+                              ]
+                            : null;
                         const name =
                           [day.user.first_name, day.user.last_name].filter(Boolean).join(" ") ||
                           day.user.email;
+                        const canCorrect = canCorrectAttendanceDay(day, currentUser, businessToday);
                         return (
                           <tr key={day.id} className="hover:bg-muted/20">
                             <td className="px-4 py-3">
@@ -446,9 +473,13 @@ export default function AdminAttendancePage() {
                             <td className="px-4 py-3">{day.date}</td>
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-1.5">
-                                <Badge className={badge.className} variant="secondary">
-                                  {badge.label}
-                                </Badge>
+                                {badge ? (
+                                  <Badge className={badge.className} variant="secondary">
+                                    {badge.label}
+                                  </Badge>
+                                ) : (
+                                  <span className="text-muted-foreground">—</span>
+                                )}
                                 {day.is_corrected ? (
                                   <CheckCircle2
                                     className="h-3.5 w-3.5 text-primary"
@@ -458,22 +489,26 @@ export default function AdminAttendancePage() {
                               </div>
                             </td>
                             <td className="px-4 py-3 font-mono text-xs">
-                              {formatTime(day.first_in)}
+                              {formatTimeInTimezone(day.first_in)}
                             </td>
                             <td className="px-4 py-3 font-mono text-xs">
-                              {formatTime(day.last_out)}
+                              {formatTimeInTimezone(day.last_out)}
                             </td>
-                            <td className="px-4 py-3">{formatWorked(day.worked_minutes)}</td>
+                            <td className="px-4 py-3">{formatWorkedMinutes(day.worked_minutes)}</td>
                             {isAdmin ? (
                               <td className="px-4 py-3 text-right">
-                                {day.user.id !== currentUser?.id ? (
+                                {canCorrect ? (
                                   <Button
                                     variant="ghost"
                                     size="sm"
                                     onClick={() => {
                                       setCorrUserId(day.user.id);
                                       setCorrDate(day.date);
-                                      setCorrStatus(day.status);
+                                      setCorrFirstIn(toTimeInputValueInTimezone(day.first_in));
+                                      setCorrLastOut(toTimeInputValueInTimezone(day.last_out));
+                                      setCorrStatus(showStatus ? day.status : "");
+                                      setCorrReason("");
+                                      setCorrError(null);
                                       setCorrOpen(true);
                                     }}
                                   >
@@ -502,23 +537,33 @@ export default function AdminAttendancePage() {
               </p>
             ) : (
               <div className="space-y-3">
-                {corrections.map((c) => (
-                  <div
-                    key={c.id}
-                    className="flex flex-col justify-between gap-2 rounded-lg border p-3 text-sm sm:flex-row sm:items-center"
-                  >
-                    <div>
-                      <p className="font-medium">
-                        {c.user.first_name} {c.user.last_name} ({c.user.employee_id}) — {c.date}
-                        {c.status_override ? ` → ${c.status_override}` : ""}
-                      </p>
-                      <p className="text-xs text-muted-foreground">{c.reason}</p>
+                {corrections.map((c) => {
+                  const statusText = c.status_override
+                    ? formatAttendanceStatusLabel(c.status_override)
+                    : null;
+                  const timeParts = [
+                    c.corrected_first_in ? `In ${formatTimeInTimezone(c.corrected_first_in)}` : null,
+                    c.corrected_last_out ? `Out ${formatTimeInTimezone(c.corrected_last_out)}` : null,
+                  ].filter(Boolean);
+                  return (
+                    <div
+                      key={c.id}
+                      className="flex flex-col justify-between gap-2 rounded-lg border p-3 text-sm sm:flex-row sm:items-center"
+                    >
+                      <div>
+                        <p className="font-medium">
+                          {c.user.first_name} {c.user.last_name} ({c.user.employee_id}) — {c.date}
+                          {statusText && statusText !== "—" ? ` → ${statusText}` : ""}
+                          {timeParts.length > 0 ? ` (${timeParts.join(", ")})` : ""}
+                        </p>
+                        <p className="text-xs text-muted-foreground">{c.reason}</p>
+                      </div>
+                      <span className="text-xs text-muted-foreground">
+                        By {c.created_by.first_name} {c.created_by.last_name}
+                      </span>
                     </div>
-                    <span className="text-xs text-muted-foreground">
-                      By {c.created_by.first_name} {c.created_by.last_name}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </Card>
@@ -642,18 +687,35 @@ export default function AdminAttendancePage() {
       </Tabs>
 
       {/* Correction Dialog */}
-      <Dialog open={corrOpen} onOpenChange={setCorrOpen}>
+      <Dialog
+        open={corrOpen}
+        onOpenChange={(open) => {
+          setCorrOpen(open);
+          if (!open) setCorrError(null);
+        }}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Create Attendance Correction</DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleSaveCorrection} className="space-y-4">
+          <form onSubmit={handleSaveCorrection} noValidate className="space-y-4">
+            {corrError ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+              >
+                <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{corrError}</span>
+              </div>
+            ) : null}
             <div className="space-y-1">
               <Label>Employee</Label>
               <select
-                required
                 value={corrUserId}
-                onChange={(e) => setCorrUserId(e.target.value)}
+                onChange={(e) => {
+                  setCorrUserId(e.target.value);
+                  setCorrError(null);
+                }}
                 className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
               >
                 <option value="">Select employee...</option>
@@ -676,20 +738,58 @@ export default function AdminAttendancePage() {
               <Label>Date</Label>
               <Input
                 type="date"
-                required
                 value={corrDate}
-                onChange={(e) => setCorrDate(e.target.value)}
+                onChange={(e) => {
+                  setCorrDate(e.target.value);
+                  setCorrError(null);
+                }}
               />
+              {businessToday ? (
+                <p className="text-xs text-muted-foreground">
+                  Corrections are allowed within {POLICY.attendance.correctionWindowDays} days (
+                  {getCorrectionWindowBounds(businessToday).min} to{" "}
+                  {getCorrectionWindowBounds(businessToday).max}).
+                </p>
+              ) : null}
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label htmlFor="corr-first-in">First In (optional)</Label>
+                <Input
+                  id="corr-first-in"
+                  type="time"
+                  value={corrFirstIn}
+                  onChange={(e) => {
+                    setCorrFirstIn(e.target.value);
+                    setCorrError(null);
+                  }}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="corr-last-out">Last Out (optional)</Label>
+                <Input
+                  id="corr-last-out"
+                  type="time"
+                  value={corrLastOut}
+                  onChange={(e) => {
+                    setCorrLastOut(e.target.value);
+                    setCorrError(null);
+                  }}
+                />
+              </div>
             </div>
             <div className="space-y-1">
-              <Label>Status Override</Label>
+              <Label>Status Override (optional)</Label>
               <select
                 value={corrStatus}
-                onChange={(e) => setCorrStatus(e.target.value)}
+                onChange={(e) => {
+                  setCorrStatus(e.target.value);
+                  setCorrError(null);
+                }}
                 className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
               >
-                <option value="">Keep computed status</option>
-                {Object.entries(STATUS_BADGE).map(([val, meta]) => (
+                <option value="">Recompute from punches</option>
+                {Object.entries(ATTENDANCE_DISPLAY_STATUSES).map(([val, meta]) => (
                   <option key={val} value={val}>
                     {meta.label}
                   </option>
@@ -699,10 +799,12 @@ export default function AdminAttendancePage() {
             <div className="space-y-1">
               <Label>Reason (required)</Label>
               <Textarea
-                required
                 rows={3}
                 value={corrReason}
-                onChange={(e) => setCorrReason(e.target.value)}
+                onChange={(e) => {
+                  setCorrReason(e.target.value);
+                  setCorrError(null);
+                }}
                 placeholder="Reason for manual attendance correction..."
               />
             </div>

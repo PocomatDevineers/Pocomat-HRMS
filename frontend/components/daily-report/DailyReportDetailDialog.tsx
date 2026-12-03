@@ -8,6 +8,7 @@ import {
   FileText,
   FolderKanban,
   ListTodo,
+  Lock,
   Pencil,
   Send,
   ShieldCheck,
@@ -22,7 +23,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  canEditDailyReport,
+  canSubmitDailyReport,
+  getReportLockReason,
+} from "@/lib/dailyReportRules";
 import { formatDate } from "@/lib/dates";
+import { POLICY } from "@/lib/policy";
 import type { DailyReport } from "@/types/dailyReport";
 import { ReportStatusBadge, ReviewStatusBadge } from "@/components/daily-report/ReportStatusBadges";
 
@@ -62,8 +69,9 @@ export function DailyReportDetailDialog({
 }: Props) {
   if (!report) return null;
 
-  const canEdit = report.status === "draft" && report.reviewStatus !== "approved" && Boolean(onEdit);
-  const canSubmit = report.status === "draft" && Boolean(onSubmit);
+  const canEdit = Boolean(onEdit) && canEditDailyReport(report);
+  const canSubmit = Boolean(onSubmit) && canSubmitDailyReport(report);
+  const lockReason = onEdit ? getReportLockReason(report) : null;
   const canReview =
     report.status === "submitted" && report.reviewStatus !== "approved" && Boolean(onReview);
 
@@ -81,6 +89,12 @@ export function DailyReportDetailDialog({
           <div className="flex flex-wrap items-center gap-2">
             <ReportStatusBadge status={report.status} />
             <ReviewStatusBadge status={report.reviewStatus} />
+            {lockReason && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">
+                <Lock className="h-3.5 w-3.5" />
+                {lockReason}
+              </span>
+            )}
             {report.reviewMandatory && report.status === "submitted" && (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">
                 <CheckCircle2 className="h-3.5 w-3.5" />
@@ -88,6 +102,14 @@ export function DailyReportDetailDialog({
               </span>
             )}
           </div>
+
+          {lockReason && (
+            <div className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+              {report.reviewStatus === "approved"
+                ? "This report has been approved and is read-only."
+                : `Reports are editable on the report date and for ${POLICY.dailyReport.editCutoffDays} day after, and are read-only afterward.`}
+            </div>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <MetaRow icon={<CalendarDays className="h-4 w-4" />} label="Report date">
@@ -180,7 +202,7 @@ export function DailyReportDetailDialog({
             {canSubmit && (
               <Button onClick={() => onSubmit?.(report)}>
                 <Send className="mr-2 h-4 w-4" />
-                Submit for review
+                {report.reviewStatus === "needs_changes" ? "Resubmit for review" : "Submit for review"}
               </Button>
             )}
             {canReview && (

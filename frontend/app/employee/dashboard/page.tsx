@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { format } from "date-fns";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { isMockMode } from "@/lib/auth";
+import { getBusinessTodayIso } from "@/lib/dates";
 import { getErrorMessage } from "@/lib/errorHelpers";
 import { mockUserProfile } from "@/mocks/profileMockApi";
 import { attendanceService } from "@/services/attendanceService";
@@ -44,7 +44,7 @@ export default function EmployeeDashboardPage() {
         return;
       }
 
-      const todayIso = format(new Date(), "yyyy-MM-dd");
+      const todayIso = getBusinessTodayIso();
       const [me, balances, pending, reports, att] = await Promise.all([
         getMyProfile(),
         leaveService.getMyBalances().catch(() => [] as LeaveBalance[]),

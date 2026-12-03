@@ -14,7 +14,14 @@ import { Separator } from "@/components/ui/separator";
 import { LeaveStatusBadge } from "@/components/leave/LeaveStatusBadge";
 import { LeaveTimeline } from "@/components/leave/LeaveTimeline";
 import { formatDate, formatRange } from "@/lib/dates";
-import { canCancelHint, canDecideHint, getCancelDisabledReason, getDecideDisabledReason } from "@/lib/leaveRules";
+import {
+  canCancelHint,
+  canDecideHint,
+  canRevertApprovedHint,
+  formatReasonCategory,
+  getCancelDisabledReason,
+  getDecideDisabledReason,
+} from "@/lib/leaveRules";
 import type { LeaveRequest } from "@/types/leave";
 import type { SessionUser } from "@/types/auth";
 
@@ -44,6 +51,7 @@ export function LeaveDetailsDialog({
   if (!request) return null;
 
   const canCancel = onCancel && canCancelHint(request, currentUser);
+  const canRevert = onCancel && canRevertApprovedHint(request, currentUser);
   const canDecide = (onApprove || onReject) && canDecideHint(request, currentUser);
   const cancelReason = !canCancel && onCancel ? getCancelDisabledReason(request, currentUser) : "";
   const decideReason = !canDecide && (onApprove || onReject) ? getDecideDisabledReason(request, currentUser) : "";
@@ -91,17 +99,22 @@ export function LeaveDetailsDialog({
           <Separator />
 
           {/* Reason */}
-          {request.reason && (
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2 text-sm font-medium text-foreground">
+              <span className="flex items-center gap-2">
                 <FileText className="h-4 w-4 text-muted-foreground" />
                 Reason
-              </div>
+              </span>
+              <span className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                {formatReasonCategory(request.reasonCategory)}
+              </span>
+            </div>
+            {request.reason && (
               <div className="rounded-lg bg-muted/50 p-3 text-sm text-foreground">
                 {request.reason}
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
           {/* Applied date */}
           <div className="text-sm text-muted-foreground">
@@ -133,7 +146,7 @@ export function LeaveDetailsDialog({
           </Button>
           {canCancel && onCancel && (
             <Button variant="outline" onClick={() => onCancel(request)}>
-              Cancel Request
+              {canRevert ? "Revert Leave" : "Cancel Request"}
             </Button>
           )}
           {canDecide && onReject && (

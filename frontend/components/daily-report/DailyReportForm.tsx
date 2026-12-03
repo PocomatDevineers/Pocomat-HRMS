@@ -13,7 +13,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { toIsoDate } from "@/lib/dates";
+import { getBusinessTodayIso } from "@/lib/dates";
+import { POLICY } from "@/lib/policy";
 import type { CreateReportPayload, ReportOption } from "@/types/dailyReport";
 
 interface Props {
@@ -28,7 +29,7 @@ interface Props {
   mode?: "create" | "edit";
 }
 
-const MAX_LENGTH = 2000;
+const MAX_LENGTH = POLICY.dailyReport.maxContentLength;
 
 /** Create / edit form for a daily report. */
 export function DailyReportForm({
@@ -42,7 +43,8 @@ export function DailyReportForm({
   mode = "create",
 }: Props) {
   const isEdit = mode === "edit";
-  const [reportDate, setReportDate] = useState(defaultValues?.reportDate ?? toIsoDate(new Date()));
+  const businessToday = getBusinessTodayIso();
+  const [reportDate, setReportDate] = useState(defaultValues?.reportDate ?? businessToday);
   const [content, setContent] = useState(defaultValues?.content ?? "");
   const [projectId, setProjectId] = useState(defaultValues?.projectId ?? "");
   const [taskId, setTaskId] = useState(defaultValues?.taskId ?? ""); // MOCK ONLY
@@ -61,10 +63,8 @@ export function DailyReportForm({
     if (submitting) return;
 
     const next: Record<string, string> = {};
-    const today = toIsoDate(new Date());
-    if (!isEdit) {
-      if (!reportDate) next.reportDate = "Choose the date this report is for.";
-      else if (reportDate > today) next.reportDate = "Reports cannot be created for future dates.";
+    if (!isEdit && !reportDate) {
+      next.reportDate = "Choose the date this report is for.";
     }
     if (!content.trim()) next.content = "Please describe what you worked on.";
     else if (content.trim().length > MAX_LENGTH) next.content = `Keep your report under ${MAX_LENGTH} characters.`;
@@ -89,6 +89,12 @@ export function DailyReportForm({
         </div>
       )}
 
+      <div className="rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
+        Submit before {POLICY.dailyReport.deadlineLabel} for that day. Reports can be edited on the
+        report date and for {POLICY.dailyReport.editCutoffDays} day after; locked read-only
+        afterward.
+      </div>
+
       <div className="grid gap-4 sm:grid-cols-2">
         {!isEdit && (
           <div className="space-y-2">
@@ -101,7 +107,7 @@ export function DailyReportForm({
                 id="report-date"
                 type="date"
                 value={reportDate}
-                max={toIsoDate(new Date())}
+                max={businessToday}
                 onChange={(e) => {
                   setReportDate(e.target.value);
                   setErrors((prev) => ({ ...prev, reportDate: "" }));
@@ -139,32 +145,34 @@ export function DailyReportForm({
           <p className="text-xs text-muted-foreground">Only projects you are an active member of.</p>
         </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="report-task">Task (optional)</Label>
-          <div className="relative">
-            <ListTodo className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Select 
-              value={taskId || ""} 
-              onValueChange={(value) => setTaskId(value ?? "")}
-              disabled={!projectId}
-            >
-              <SelectTrigger id="report-task" className="h-11 pl-9 sm:h-10">
-                <SelectValue placeholder={projectId ? "No task" : "Select project first"} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="">No task</SelectItem>
-                {tasks.map((task) => (
-                  <SelectItem key={task.id} value={task.id}>
-                    {task.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+        {tasks.length > 0 && (
+          <div className="space-y-2">
+            <Label htmlFor="report-task">Task (optional)</Label>
+            <div className="relative">
+              <ListTodo className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Select
+                value={taskId || ""}
+                onValueChange={(value) => setTaskId(value ?? "")}
+                disabled={!projectId}
+              >
+                <SelectTrigger id="report-task" className="h-11 pl-9 sm:h-10">
+                  <SelectValue placeholder={projectId ? "No task" : "Select project first"} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">No task</SelectItem>
+                  {tasks.map((task) => (
+                    <SelectItem key={task.id} value={task.id}>
+                      {task.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {projectId ? "Link this report to a specific task." : "Select a project to see available tasks."}
+            </p>
           </div>
-          <p className="text-xs text-muted-foreground">
-            {projectId ? "Link this report to a specific task." : "Select a project to see available tasks."}
-          </p>
-        </div>
+        )}
       </div>
 
       <div className="space-y-2">

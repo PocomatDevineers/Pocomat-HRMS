@@ -95,11 +95,17 @@ export function LeaveTimeline({ request, className = "" }: LeaveTimelineProps) {
             <div className="flex-1 pb-4">
               <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2">
                 <span className="font-medium text-foreground">
-                  {event.type === "CREATED" ? "Created" : event.type.toLowerCase()}
+                  {event.type === "CREATED"
+                    ? "Created"
+                    : event.type === "CANCELLED"
+                      ? "Cancelled / Reverted"
+                      : event.type.toLowerCase()}
                 </span>
-                <span className="text-xs text-muted-foreground sm:text-sm">
-                  by {event.actor}
-                </span>
+                {event.type !== "CANCELLED" && (
+                  <span className="text-xs text-muted-foreground sm:text-sm">
+                    by {event.actor}
+                  </span>
+                )}
               </div>
               <div className="mt-0.5 text-xs text-muted-foreground">
                 {formatDate(event.timestamp, "MMM d, yyyy 'at' h:mm a")}

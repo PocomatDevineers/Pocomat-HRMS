@@ -34,6 +34,7 @@ export function useAdminRequests(params?: LeaveListParams) {
       params?.departmentId,
       params?.from,
       params?.to,
+      params?.month,
       params?.year,
       params?.page,
       params?.pageSize,
