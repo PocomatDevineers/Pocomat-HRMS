@@ -454,9 +454,7 @@ class TestReviewerResolutionAndTeamQueue:
         created = create_resp.json()
         report_id = created["id"]
 
-        expected_deadline = datetime(
-            2026, 11, 11, 23, 59, 59, tzinfo=business_timezone()
-        )
+        expected_deadline = datetime(2026, 11, 11, 23, 59, 59, tzinfo=business_timezone())
         assert created["is_editable"] is True
         assert datetime.fromisoformat(created["edit_deadline_at"]) == expected_deadline
 

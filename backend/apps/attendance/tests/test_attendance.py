@@ -774,7 +774,9 @@ class TestHooksCorrectionsPermissionsAndCommands:
         # Detail endpoint includes is_full_day
         mon_obj = AttendanceDay.objects.get(user=emp, date=monday)
         tue_obj = AttendanceDay.objects.get(user=emp, date=tuesday)
-        assert emp_client.get(f"/api/v1/attendance/days/{mon_obj.id}").json()["is_full_day"] is False
+        assert (
+            emp_client.get(f"/api/v1/attendance/days/{mon_obj.id}").json()["is_full_day"] is False
+        )
         assert emp_client.get(f"/api/v1/attendance/days/{tue_obj.id}").json()["is_full_day"] is True
 
         # Team endpoint supports ?is_full_day=true

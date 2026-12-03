@@ -2651,11 +2651,14 @@ class TestLeaveRevertPolicy:
         )
         assert r_past.status_code == 201
         r_past_id = r_past.json()["id"]
-        assert admin_client.post(
-            f"/api/v1/leave-requests/{r_past_id}/decide",
-            {"decision": "approved"},
-            format="json",
-        ).status_code == 201
+        assert (
+            admin_client.post(
+                f"/api/v1/leave-requests/{r_past_id}/decide",
+                {"decision": "approved"},
+                format="json",
+            ).status_code
+            == 201
+        )
         past_detail = emp_client.get(f"/api/v1/leave-requests/{r_past_id}").json()
         assert past_detail["can_revert"] is False
         revert_past = emp_client.post(f"/api/v1/leave-requests/{r_past_id}/cancel")
@@ -2677,11 +2680,14 @@ class TestLeaveRevertPolicy:
         )
         assert r_admin_rev.status_code == 201
         r_admin_rev_id = r_admin_rev.json()["id"]
-        assert admin_client.post(
-            f"/api/v1/leave-requests/{r_admin_rev_id}/decide",
-            {"decision": "approved"},
-            format="json",
-        ).status_code == 201
+        assert (
+            admin_client.post(
+                f"/api/v1/leave-requests/{r_admin_rev_id}/decide",
+                {"decision": "approved"},
+                format="json",
+            ).status_code
+            == 201
+        )
 
         secret_admin_note = "INTERNAL_ADMIN_REVERT_NOTE_XYZ"
         admin_rev_resp = admin_client.post(

@@ -186,7 +186,10 @@ class TestCoreEndpoints:
         )
         assert patch_resp.status_code == 200
         assert patch_resp.json()["general"]["companyName"] == "Pocomat Updated"
-        assert admin_client.get("/api/v1/settings").json()["general"]["companyName"] == "Pocomat Updated"
+        assert (
+            admin_client.get("/api/v1/settings").json()["general"]["companyName"]
+            == "Pocomat Updated"
+        )
 
 
 @pytest.mark.django_db
@@ -227,7 +230,9 @@ class TestPolicyEndpoint:
             assert att["work_start_time"] == django_settings.ATTENDANCE_WORK_START_TIME
             assert att["work_end_time"] == django_settings.ATTENDANCE_WORK_END_TIME
             assert att["full_day_minutes"] == django_settings.ATTENDANCE_FULL_DAY_MINUTES
-            assert att["correction_window_days"] == django_settings.ATTENDANCE_CORRECTION_WINDOW_DAYS
+            assert (
+                att["correction_window_days"] == django_settings.ATTENDANCE_CORRECTION_WINDOW_DAYS
+            )
             assert att["tracked_roles"] == list(django_settings.ATTENDANCE_TRACKED_ROLES)
 
             leave = data["leave"]
@@ -236,7 +241,9 @@ class TestPolicyEndpoint:
             assert leave["proof_required_categories"] == list(
                 django_settings.LEAVE_PROOF_REQUIRED_CATEGORIES
             )
-            assert leave["travel_proof_window_days"] == django_settings.LEAVE_TRAVEL_PROOF_WINDOW_DAYS
+            assert (
+                leave["travel_proof_window_days"] == django_settings.LEAVE_TRAVEL_PROOF_WINDOW_DAYS
+            )
             assert leave["casual_carry_over"] == {"carries_over": True, "max_days": "1.0"}
             by_code = {item["code"]: item for item in leave["monthly_allowance_by_type"]}
             assert by_code["CAS"]["monthly_allowance"] == "1.0"
@@ -249,7 +256,9 @@ class TestPolicyEndpoint:
 
             reports_pol = data["daily_reports"]
             assert reports_pol["edit_cutoff_days"] == django_settings.REPORT_EDIT_CUTOFF_DAYS
-            assert reports_pol["backfill_window_days"] == django_settings.REPORT_BACKFILL_WINDOW_DAYS
+            assert (
+                reports_pol["backfill_window_days"] == django_settings.REPORT_BACKFILL_WINDOW_DAYS
+            )
 
             # Never return secrets, credentials, or internal URLs
             raw_text = str(data).lower()

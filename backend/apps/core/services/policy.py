@@ -65,7 +65,11 @@ def get_active_policy_snapshot() -> dict[str, Any]:
     from leave_request.services.types_holidays import COMPANY_LEAVE_TYPES_SPEC
 
     weekly_off_nums = sorted(
-        {int(day) for day in getattr(settings, "LEAVE_WEEKLY_OFF_DAYS", [5, 6]) if 0 <= int(day) <= 6}
+        {
+            int(day)
+            for day in getattr(settings, "LEAVE_WEEKLY_OFF_DAYS", [5, 6])
+            if 0 <= int(day) <= 6
+        }
     )
     working_nums = [day for day in range(7) if day not in weekly_off_nums]
 
@@ -119,9 +123,13 @@ def get_active_policy_snapshot() -> dict[str, Any]:
             "work_start_time": str(getattr(settings, "ATTENDANCE_WORK_START_TIME", "10:00")),
             "work_end_time": str(getattr(settings, "ATTENDANCE_WORK_END_TIME", "15:00")),
             "full_day_minutes": int(getattr(settings, "ATTENDANCE_FULL_DAY_MINUTES", 300)),
-            "correction_window_days": int(getattr(settings, "ATTENDANCE_CORRECTION_WINDOW_DAYS", 3)),
+            "correction_window_days": int(
+                getattr(settings, "ATTENDANCE_CORRECTION_WINDOW_DAYS", 3)
+            ),
             "tracked_roles": list(
-                getattr(settings, "ATTENDANCE_TRACKED_ROLES", ["admin", "employee", "intern", "student"])
+                getattr(
+                    settings, "ATTENDANCE_TRACKED_ROLES", ["admin", "employee", "intern", "student"]
+                )
             ),
         },
         "leave": {
