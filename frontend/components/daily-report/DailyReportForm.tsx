@@ -13,8 +13,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { usePolicy } from "@/hooks/usePolicy";
+import { getReportBackfillMinDate } from "@/lib/dailyReportRules";
 import { getBusinessTodayIso } from "@/lib/dates";
-import { POLICY } from "@/lib/policy";
+import { CLIENT_POLICY } from "@/lib/policy";
 import type { CreateReportPayload, ReportOption } from "@/types/dailyReport";
 
 interface Props {
@@ -29,7 +31,7 @@ interface Props {
   mode?: "create" | "edit";
 }
 
-const MAX_LENGTH = POLICY.dailyReport.maxContentLength;
+const MAX_LENGTH = CLIENT_POLICY.dailyReport.maxContentLength;
 
 /** Create / edit form for a daily report. */
 export function DailyReportForm({
@@ -42,8 +44,14 @@ export function DailyReportForm({
   error,
   mode = "create",
 }: Props) {
+  const { policy } = usePolicy();
   const isEdit = mode === "edit";
-  const businessToday = getBusinessTodayIso();
+  const businessToday = getBusinessTodayIso(policy.business_timezone);
+  const minReportDate = getReportBackfillMinDate(
+    businessToday,
+    policy.daily_reports.backfill_window_days,
+  );
+  const editCutoffDays = policy.daily_reports.edit_cutoff_days;
   const [reportDate, setReportDate] = useState(defaultValues?.reportDate ?? businessToday);
   const [content, setContent] = useState(defaultValues?.content ?? "");
   const [projectId, setProjectId] = useState(defaultValues?.projectId ?? "");
@@ -90,9 +98,9 @@ export function DailyReportForm({
       )}
 
       <div className="rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
-        Submit before {POLICY.dailyReport.deadlineLabel} for that day. Reports can be edited on the
-        report date and for {POLICY.dailyReport.editCutoffDays} day after; locked read-only
-        afterward.
+        Submit before {CLIENT_POLICY.dailyReport.deadlineLabel} for that day. Reports can be edited
+        on the report date and for {editCutoffDays} {editCutoffDays === 1 ? "day" : "days"} after;
+        locked read-only afterward.
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -107,6 +115,7 @@ export function DailyReportForm({
                 id="report-date"
                 type="date"
                 value={reportDate}
+                min={minReportDate}
                 max={businessToday}
                 onChange={(e) => {
                   setReportDate(e.target.value);

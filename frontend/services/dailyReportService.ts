@@ -69,6 +69,8 @@ interface RawReport {
   submitted_at: string | null;
   review_status: "pending" | "approved" | "needs_changes" | null;
   review_mandatory: boolean;
+  is_editable: boolean;
+  edit_deadline_at: string;
   latest_review: RawReview | null;
   reviews: RawReview[];
   created_at: string;
@@ -124,6 +126,8 @@ function mapReport(raw: RawReport): DailyReport {
     submittedAt: raw.submitted_at,
     reviewStatus: raw.review_status,
     reviewMandatory: raw.review_mandatory,
+    isEditable: Boolean(raw.is_editable),
+    editDeadlineAt: raw.edit_deadline_at ?? "",
     latestReview: raw.latest_review ? mapReview(raw.latest_review) : null,
     reviews,
     createdAt: raw.created_at,
@@ -292,6 +296,8 @@ export const dailyReportService = {
       const task = mockTasks.find((t) => t.id === payload.taskId) ?? null; // MOCK ONLY
       const status = payload.status ?? "draft";
       const now = new Date().toISOString();
+      const deadline = new Date(`${payload.reportDate}T23:59:59+05:45`);
+      deadline.setDate(deadline.getDate() + 1);
       const created: DailyReport = {
         id: `30000000-0000-0000-0000-${Date.now().toString().padStart(12, "0")}`,
         author,
@@ -307,6 +313,8 @@ export const dailyReportService = {
         submittedAt: status === "submitted" ? now : null,
         reviewStatus: status === "submitted" ? "pending" : null,
         reviewMandatory: true,
+        isEditable: true,
+        editDeadlineAt: deadline.toISOString(),
         latestReview: null,
         reviews: [],
         createdAt: now,
@@ -415,6 +423,7 @@ export const dailyReportService = {
       const reviewed = touch({
         ...reports[index],
         reviewStatus: payload.status,
+        isEditable: payload.status === "approved" ? false : reports[index].isEditable,
         latestReview: review,
         reviews: [review, ...reports[index].reviews],
       });

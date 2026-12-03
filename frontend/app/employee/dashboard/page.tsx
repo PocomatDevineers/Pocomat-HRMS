@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ErrorState } from "@/components/shared/ErrorState";
+import { usePolicy } from "@/hooks/usePolicy";
 import { isMockMode } from "@/lib/auth";
 import { getBusinessTodayIso } from "@/lib/dates";
 import { getErrorMessage } from "@/lib/errorHelpers";
@@ -17,6 +18,7 @@ import type { UserProfile } from "@/types/profile";
 import EmployeeDashboardClient from "./EmployeeDashboardClient";
 
 export default function EmployeeDashboardPage() {
+  const { policy } = usePolicy();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [leaveBalances, setLeaveBalances] = useState<LeaveBalance[]>([]);
   const [pendingLeaveCount, setPendingLeaveCount] = useState(0);
@@ -25,7 +27,7 @@ export default function EmployeeDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -44,7 +46,7 @@ export default function EmployeeDashboardPage() {
         return;
       }
 
-      const todayIso = getBusinessTodayIso();
+      const todayIso = getBusinessTodayIso(policy.business_timezone);
       const [me, balances, pending, reports, att] = await Promise.all([
         getMyProfile(),
         leaveService.getMyBalances().catch(() => [] as LeaveBalance[]),
@@ -69,11 +71,11 @@ export default function EmployeeDashboardPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [policy.business_timezone]);
 
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
 
   if (error) {
     return <ErrorState message={error} onRetry={load} />;

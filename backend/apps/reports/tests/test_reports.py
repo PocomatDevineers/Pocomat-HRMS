@@ -421,6 +421,99 @@ class TestReviewerResolutionAndTeamQueue:
         for path in expected:
             assert path in paths, f"Missing OpenAPI path: {path}"
 
+    def test_report_is_editable_and_edit_deadline_at_and_notification_type(
+        self, auth_client, monkeypatch
+    ):
+        dept = create_department(name="ReportPolicyDept", code="REPPOL")
+        mgr = create_user(role=UserRole.EMPLOYEE)
+        emp = create_user(role=UserRole.EMPLOYEE)
+        create_membership(user=mgr, department=dept, is_manager=True)
+        create_membership(user=emp, department=dept, is_manager=False)
+
+        report_day = date(2026, 11, 10)
+        current_day = report_day
+        for mod_path in (
+            "core.services.dates.business_today",
+            "reports.services.reports.business_today",
+        ):
+            monkeypatch.setattr(mod_path, lambda: current_day)
+
+        emp_client = auth_client(emp)
+        mgr_client = auth_client(mgr)
+
+        create_resp = emp_client.post(
+            "/api/v1/reports",
+            {
+                "report_date": report_day.isoformat(),
+                "content": "Initial draft work",
+                "status": ReportStatus.DRAFT,
+            },
+            format="json",
+        )
+        assert create_resp.status_code == 201
+        created = create_resp.json()
+        report_id = created["id"]
+
+        expected_deadline = datetime(
+            2026, 11, 11, 23, 59, 59, tzinfo=business_timezone()
+        )
+        assert created["is_editable"] is True
+        assert datetime.fromisoformat(created["edit_deadline_at"]) == expected_deadline
+
+        # Next day (report_day + 1): still editable
+        current_day = report_day + timedelta(days=1)
+        next_day_get = emp_client.get(f"/api/v1/reports/{report_id}").json()
+        assert next_day_get["is_editable"] is True
+        assert datetime.fromisoformat(next_day_get["edit_deadline_at"]) == expected_deadline
+        next_day_patch = emp_client.patch(
+            f"/api/v1/reports/{report_id}",
+            {"content": "Updated next day"},
+            format="json",
+        )
+        assert next_day_patch.status_code == 200
+        assert next_day_patch.json()["is_editable"] is True
+
+        # Day after (report_day + 2): NOT editable
+        current_day = report_day + timedelta(days=2)
+        expired_get = emp_client.get(f"/api/v1/reports/{report_id}").json()
+        assert expired_get["is_editable"] is False
+        assert datetime.fromisoformat(expired_get["edit_deadline_at"]) == expected_deadline
+        expired_patch = emp_client.patch(
+            f"/api/v1/reports/{report_id}",
+            {"content": "Too late"},
+            format="json",
+        )
+        assert expired_patch.status_code == 400
+        assert expired_patch.json()["error"]["code"] == "report_edit_cutoff_exceeded"
+
+        # Back to same day: submit & approve -> approved report is NOT editable;
+        # notifications use related_object_type == "daily_report"
+        current_day = report_day
+        sub_resp = emp_client.post(f"/api/v1/reports/{report_id}/submit")
+        assert sub_resp.status_code == 200
+        sub_notifs = Notification.objects.filter(
+            type=NotificationType.REPORT_SUBMITTED,
+            related_object_id=report_id,
+        )
+        assert sub_notifs.count() == 1
+        assert sub_notifs.first().related_object_type == "daily_report"
+
+        rev_resp = mgr_client.post(
+            f"/api/v1/reports/{report_id}/review",
+            {"status": ReportReviewStatus.APPROVED, "comment": "Looks good"},
+            format="json",
+        )
+        assert rev_resp.status_code == 201
+        rev_notifs = Notification.objects.filter(
+            type=NotificationType.REPORT_REVIEWED,
+            related_object_id=report_id,
+        )
+        assert rev_notifs.count() == 1
+        assert rev_notifs.first().related_object_type == "daily_report"
+
+        approved_get = emp_client.get(f"/api/v1/reports/{report_id}").json()
+        assert approved_get["is_editable"] is False
+
 
 class SelectiveFailingLocmemBackend(LocmemEmailBackend):
     """Locmem email backend that raises an error for configured recipient addresses."""

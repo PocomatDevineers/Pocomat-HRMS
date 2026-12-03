@@ -10,9 +10,19 @@ from rest_framework.views import APIView
 from accounts.api.permissions import PasswordChangeNotRequired
 from core.api import ErrorEnvelopeSerializer, IsAdminRole, get_client_ip
 from core.api.filters import AuditLogFilter
-from core.api.serializers import AuditLogSerializer, SystemSettingsSerializer
+from core.api.serializers import (
+    AuditLogSerializer,
+    PolicyResponseSerializer,
+    SystemSettingsSerializer,
+)
 from core.models import AuditLog
-from core.services import business_today, get_policy_value, record_audit, set_policy_value
+from core.services import (
+    business_today,
+    get_active_policy_snapshot,
+    get_policy_value,
+    record_audit,
+    set_policy_value,
+)
 
 SYSTEM_SETTINGS_KEY = "system_settings"
 
@@ -102,11 +112,22 @@ class AuditLogListView(generics.ListAPIView):
 
 
 class SystemSettingsView(APIView):
+    """Admin settings endpoint backed by PolicySetting.
+
+    Note: Values stored in `PolicySetting` via this endpoint are NOT yet used by
+    backend services. Active policy values are read from Django settings (see `GET /api/v1/policy`).
+    """
+
     permission_classes = [IsAuthenticated, PasswordChangeNotRequired, IsAdminRole]
 
     @extend_schema(
         tags=["Core"],
         summary="Get system settings (Admin only)",
+        description=(
+            "Returns the merged system settings JSON stored in `PolicySetting`. "
+            "Note: stored `PolicySetting` values are not yet used by backend services; "
+            "active runtime policy comes from Django settings (`GET /api/v1/policy`)."
+        ),
         responses={
             200: SystemSettingsSerializer,
             401: OpenApiResponse(
@@ -118,6 +139,7 @@ class SystemSettingsView(APIView):
         },
     )
     def get(self, request):
+        """Return stored PolicySetting values merged over defaults (not yet used by services)."""
         defaults = _default_system_settings()
         stored = get_policy_value(SYSTEM_SETTINGS_KEY, default={})
         merged = _deep_merge(defaults, stored if isinstance(stored, dict) else {})
@@ -126,6 +148,11 @@ class SystemSettingsView(APIView):
     @extend_schema(
         tags=["Core"],
         summary="Update system settings (Admin only)",
+        description=(
+            "Persists system settings JSON into `PolicySetting` for the current business date. "
+            "Note: stored `PolicySetting` values are not yet used by backend services; "
+            "services continue to read active policy from Django settings (`GET /api/v1/policy`)."
+        ),
         request=SystemSettingsSerializer,
         responses={
             200: SystemSettingsSerializer,
@@ -139,6 +166,7 @@ class SystemSettingsView(APIView):
         },
     )
     def patch(self, request):
+        """Persist system settings into PolicySetting (stored values are not yet used by services)."""
         serializer = SystemSettingsSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -163,3 +191,32 @@ class SystemSettingsView(APIView):
             ip_address=get_client_ip(request),
         )
         return Response(merged, status=status.HTTP_200_OK)
+
+
+class PolicyView(APIView):
+    """Read-only endpoint exposing active HRMS policy values from Django settings."""
+
+    permission_classes = [IsAuthenticated, PasswordChangeNotRequired]
+
+    @extend_schema(
+        tags=["Core"],
+        summary="Get active HRMS policy values",
+        description=(
+            "Returns the read-only active company policy values enforced by HRMS services "
+            "(working hours, working days, attendance thresholds and correction window, leave rules "
+            "and monthly allowances, daily report cutoffs, and business timezone). "
+            "Available to all authenticated users regardless of role."
+        ),
+        responses={
+            200: PolicyResponseSerializer,
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Authentication failed."
+            ),
+            403: OpenApiResponse(
+                response=ErrorEnvelopeSerializer, description="Password change required."
+            ),
+        },
+    )
+    def get(self, request):
+        payload = get_active_policy_snapshot()
+        return Response(PolicyResponseSerializer(payload).data, status=status.HTTP_200_OK)

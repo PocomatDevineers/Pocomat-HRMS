@@ -60,6 +60,8 @@ export interface LeaveRequest {
   proofRequired: boolean;
   hasProof: boolean;
   documentsCount?: number;
+  canRevert: boolean;
+  revertDeadlineAt: string | null;
   status: LeaveStatus;
   daysCount: number; // backend-calculated, authoritative
   leaveYear: number;

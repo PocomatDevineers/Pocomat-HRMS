@@ -10,16 +10,12 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { notifyLeaveBalanceChanged } from "@/hooks/useMyBalance";
+import { usePolicy } from "@/hooks/usePolicy";
 import { getCurrentUser } from "@/lib/auth";
-import { formatDate, formatRange } from "@/lib/dates";
+import { formatDateTimeInTimezone, formatRange } from "@/lib/dates";
 import { getErrorMessage } from "@/lib/errorHelpers";
-import {
-  canDecideHint,
-  canRevertApprovedHint,
-  getCancelDisabledReason,
-  getRevertDeadline,
-} from "@/lib/leaveRules";
-import { POLICY } from "@/lib/policy";
+import { canDecideHint, getCancelDisabledReason } from "@/lib/leaveRules";
 import { leaveService } from "@/services/leaveService";
 import type { LeaveRequest } from "@/types/leave";
 
@@ -41,15 +37,18 @@ type Pending = "approve" | "reject" | "revert" | null;
  */
 export function ReviewPanel({ request, onUpdate, className = "" }: ReviewPanelProps) {
   const user = useCurrentUser() ?? getCurrentUser();
+  const { policy } = usePolicy();
 
   const [comment, setComment] = useState("");
   const [pending, setPending] = useState<Pending>(null);
 
   const canDecide = canDecideHint(request, user);
-  const canRevert = canRevertApprovedHint(request, user);
-  const revertDeadline = getRevertDeadline(request);
+  const canRevert = request.status === "APPROVED" && Boolean(request.canRevert);
+  const revertDeadline = request.revertDeadlineAt;
   const revertDisabledReason =
-    request.status === "APPROVED" ? getCancelDisabledReason(request, user) : "";
+    request.status === "APPROVED"
+      ? getCancelDisabledReason(request, user, policy.leave.revert_window_hours)
+      : "";
   const missingRequiredProof = request.proofRequired && !request.hasProof;
 
   const isOwnRequest = !!user && request.requester.id === user.id;
@@ -65,6 +64,7 @@ export function ReviewPanel({ request, onUpdate, className = "" }: ReviewPanelPr
         toast.success("Leave approval reverted");
         setComment("");
         setPending(null);
+        notifyLeaveBalanceChanged();
         onUpdate?.(updated);
         return;
       }
@@ -77,6 +77,7 @@ export function ReviewPanel({ request, onUpdate, className = "" }: ReviewPanelPr
       toast.success(pending === "approve" ? "Request approved" : "Request rejected");
       setComment("");
       setPending(null);
+      notifyLeaveBalanceChanged();
       onUpdate?.(updated);
     } catch (e) {
       if (
@@ -99,7 +100,7 @@ export function ReviewPanel({ request, onUpdate, className = "" }: ReviewPanelPr
           {canDecide
             ? "Approve or reject this leave request."
             : canRevert
-              ? `Approved leave can be reverted within ${POLICY.leave.revertWindowHours} hours.`
+              ? `Approved leave can be reverted within ${policy.leave.revert_window_hours} hours.`
               : "Request summary."}
         </p>
       </div>
@@ -196,8 +197,9 @@ export function ReviewPanel({ request, onUpdate, className = "" }: ReviewPanelPr
         <>
           {revertDeadline ? (
             <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
-              Revert window open until {formatDate(revertDeadline, "MMM d, yyyy 'at' h:mm a")} (
-              {POLICY.leave.revertWindowHours}h from approval).
+              Revert window open until{" "}
+              {formatDateTimeInTimezone(revertDeadline, policy.business_timezone)} (
+              {policy.leave.revert_window_hours}h from approval).
             </p>
           ) : null}
           <div className="space-y-2">

@@ -7,6 +7,7 @@ from attendance.models import (
     Device,
     DeviceUserMapping,
 )
+from attendance.services import is_full_day_attendance
 
 
 class AttendanceUserSummarySerializer(serializers.Serializer):
@@ -28,6 +29,7 @@ class AttendanceUserSummarySerializer(serializers.Serializer):
 
 class AttendanceDaySerializer(serializers.ModelSerializer):
     user = AttendanceUserSummarySerializer(read_only=True)
+    is_full_day = serializers.SerializerMethodField()
 
     class Meta:
         model = AttendanceDay
@@ -38,6 +40,7 @@ class AttendanceDaySerializer(serializers.ModelSerializer):
             "first_in",
             "last_out",
             "worked_minutes",
+            "is_full_day",
             "status",
             "is_corrected",
             "source",
@@ -45,6 +48,9 @@ class AttendanceDaySerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         read_only_fields = fields
+
+    def get_is_full_day(self, obj: AttendanceDay) -> bool:
+        return is_full_day_attendance(obj)
 
 
 class AttendanceCorrectionSerializer(serializers.ModelSerializer):

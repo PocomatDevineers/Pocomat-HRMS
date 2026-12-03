@@ -180,7 +180,11 @@ class AttendanceCorrectionListCreateView(generics.ListCreateAPIView):
     filterset_class = AttendanceCorrectionFilter
     ordering_fields = ["date", "created_at"]
     ordering = ["-created_at"]
-    permission_classes = [IsAuthenticated, PasswordChangeNotRequired]
+
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [IsAuthenticated(), PasswordChangeNotRequired(), IsAdminRole()]
+        return [IsAuthenticated(), PasswordChangeNotRequired()]
 
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):

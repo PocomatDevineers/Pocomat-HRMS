@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, use } from "react";
+import { Suspense, use, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
 import { ArrowLeft } from "lucide-react";
@@ -16,9 +16,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useLeaveRequest } from "@/hooks/useLeaveRequest";
-import { getCurrentUser } from "@/lib/auth";
+import { notifyLeaveBalanceChanged } from "@/hooks/useMyBalance";
+import { getCurrentUser, isMockMode } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
 import { formatReasonCategory } from "@/lib/leaveRules";
+import { leaveService } from "@/services/leaveService";
+import type { LeaveBalance } from "@/types/leave";
 
 interface AdminRequestDetailPageProps {
   params: Promise<{ id: string }>;
@@ -53,6 +56,46 @@ function AdminRequestDetailContent({ params }: AdminRequestDetailPageProps) {
 
   const currentUser = useCurrentUser() ?? getCurrentUser();
   const { data: request, loading, error, reload } = useLeaveRequest(id);
+  const [requesterBalance, setRequesterBalance] = useState<LeaveBalance | null>(null);
+
+  const balanceMonth = request?.allocations?.[0]?.month;
+  const requesterId = request?.requester.id;
+  const leaveTypeId = request?.leaveType.id;
+  const tracksBalance = request?.leaveType.tracksBalance;
+
+  const loadRequesterBalance = useCallback(async () => {
+    if (
+      isMockMode() ||
+      currentUser.role !== "admin" ||
+      !requesterId ||
+      !leaveTypeId ||
+      !tracksBalance
+    ) {
+      setRequesterBalance(null);
+      return;
+    }
+    try {
+      const page = await leaveService.getLeaveBalances({
+        user_id: requesterId,
+        leave_type_id: leaveTypeId,
+        month: balanceMonth,
+      });
+      setRequesterBalance(page.results[0] ?? null);
+    } catch {
+      /* non-fatal */
+    }
+  }, [currentUser.role, requesterId, leaveTypeId, tracksBalance, balanceMonth]);
+
+  useEffect(() => {
+    loadRequesterBalance();
+  }, [loadRequesterBalance]);
+
+  const handleReviewUpdate = () => {
+    reload();
+    loadRequesterBalance();
+    notifyLeaveBalanceChanged();
+    router.refresh();
+  };
 
   // `error` is typed unknown, so use a boolean rather than `error && ...`
   const hasError = error != null;
@@ -207,8 +250,35 @@ function AdminRequestDetailContent({ params }: AdminRequestDetailPageProps) {
         </div>
 
         {/* Sidebar: review panel */}
-        <div className="min-w-0">
-          <ReviewPanel request={request} onUpdate={() => reload()} />
+        <div className="min-w-0 space-y-4">
+          <ReviewPanel request={request} onUpdate={handleReviewUpdate} />
+          {requesterBalance ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">
+                  Requester Balance ({requesterBalance.month})
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="grid grid-cols-3 gap-2 text-center text-xs">
+                <div>
+                  <div className="text-muted-foreground">Used</div>
+                  <div className="mt-1 text-sm font-semibold">{requesterBalance.usedDays}</div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground">Pending</div>
+                  <div className="mt-1 text-sm font-semibold text-amber-600 dark:text-amber-400">
+                    {requesterBalance.pendingDays}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground">Remaining</div>
+                  <div className="mt-1 text-sm font-semibold text-primary">
+                    {requesterBalance.remainingDays}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ) : null}
         </div>
       </div>
     </div>

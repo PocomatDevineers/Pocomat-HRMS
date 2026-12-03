@@ -67,6 +67,8 @@ export interface RawLeaveRequest {
   proof_required?: boolean;
   has_proof?: boolean;
   documents_count?: number;
+  can_revert?: boolean;
+  revert_deadline_at?: string | null;
   status: string;
   days_count: string | number;
   allocations?: RawAllocation[];
@@ -151,6 +153,8 @@ export const mapLeaveRequest = (r: RawLeaveRequest): LeaveRequest => {
     proofRequired: Boolean(r.proof_required),
     hasProof: Boolean(r.has_proof),
     documentsCount: r.documents_count,
+    canRevert: Boolean(r.can_revert),
+    revertDeadlineAt: r.revert_deadline_at ?? null,
     status: r.status.toUpperCase() as LeaveStatus,
     daysCount: num(r.days_count),
     leaveYear: Number(r.start_date.slice(0, 4)),

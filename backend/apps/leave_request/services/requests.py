@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from django.conf import settings
@@ -37,6 +37,7 @@ from notifications.services import (
     render_leave_cancelled,
     render_leave_decided,
     render_leave_requested,
+    render_leave_reverted_by_admin,
 )
 
 
@@ -432,6 +433,65 @@ def decide_leave_request(
     return decision_obj
 
 
+def get_leave_revert_deadline(leave_request: LeaveRequest) -> datetime | None:
+    """Return the UTC/aware deadline until which an approved leave request may be reverted."""
+    if leave_request.status != LeaveRequestStatus.APPROVED:
+        return None
+
+    prefetched_decisions = getattr(leave_request, "ordered_decisions", None)
+    if prefetched_decisions is not None:
+        approval_decision = next(
+            (d for d in prefetched_decisions if d.decision == LeaveDecisionChoice.APPROVED),
+            None,
+        )
+    else:
+        approval_decision = (
+            leave_request.decisions.filter(decision=LeaveDecisionChoice.APPROVED)
+            .order_by("-decided_at", "-created_at")
+            .first()
+        )
+
+    if (
+        approval_decision is None
+        or approval_decision.decider_id == leave_request.requester_id
+        or not leave_request.leave_type.requires_approval
+        or approval_decision.comment == "Auto-approved"
+    ):
+        approved_at = leave_request.created_at
+    else:
+        approved_at = approval_decision.decided_at
+
+    revert_window_hours = int(getattr(settings, "LEAVE_REVERT_WINDOW_HOURS", 24))
+    return approved_at + timedelta(hours=revert_window_hours)
+
+
+def can_revert_leave_request(
+    user: User | None,
+    leave_request: LeaveRequest,
+    *,
+    now: datetime | None = None,
+    today: date | None = None,
+) -> bool:
+    """Return True if `user` can currently revert this approved `leave_request`."""
+    if user is None or not getattr(user, "is_authenticated", False) or not user.is_active:
+        return False
+    if leave_request.status != LeaveRequestStatus.APPROVED:
+        return False
+    if leave_request.requester_id != user.pk and user.role != UserRole.ADMIN:
+        return False
+
+    current_day = today if today is not None else business_today()
+    if leave_request.start_date < current_day:
+        return False
+
+    deadline = get_leave_revert_deadline(leave_request)
+    if deadline is None:
+        return False
+
+    current_now = now if now is not None else timezone.now()
+    return current_now <= deadline
+
+
 @transaction.atomic
 def cancel_leave_request(
     *,
@@ -441,7 +501,7 @@ def cancel_leave_request(
     ip_address: str | None = None,
 ) -> LeaveRequest:
     """Cancel a pending leave request (requester only) or revert an approved leave request
-    (requester or Admin) within LEAVE_REVERT_WINDOW_HOURS and before start_date.
+    (requester or Admin) within LEAVE_REVERT_WINDOW_HOURS when start_date >= business_today().
 
     Restores `used_days` from each frozen `LeaveRequestAllocation` without recomputing from dates.
     """
@@ -467,28 +527,15 @@ def cancel_leave_request(
                 "Only the requester or an admin may cancel an approved leave request.",
                 code="not_leave_requester",
             )
-        if locked_req.start_date <= business_today():
+        if locked_req.start_date < business_today():
             raise ConflictAppError(
-                "Approved leave requests can only be cancelled before their start date.",
+                "Approved leave requests cannot be reverted after their start date has passed.",
                 code="leave_request_cannot_cancel",
             )
-        approval_decision = (
-            locked_req.decisions.filter(decision=LeaveDecisionChoice.APPROVED)
-            .order_by("-decided_at", "-created_at")
-            .first()
-        )
-        if (
-            approval_decision is None
-            or approval_decision.decider_id == locked_req.requester_id
-            or not locked_req.leave_type.requires_approval
-            or approval_decision.comment == "Auto-approved"
-        ):
-            approved_at = locked_req.created_at
-        else:
-            approved_at = approval_decision.decided_at
 
         revert_window_hours = int(getattr(settings, "LEAVE_REVERT_WINDOW_HOURS", 24))
-        if timezone.now() - approved_at > timedelta(hours=revert_window_hours):
+        deadline = get_leave_revert_deadline(locked_req)
+        if deadline is None or timezone.now() > deadline:
             raise ConflictAppError(
                 f"Approved leave requests can only be reverted within {revert_window_hours} hours of approval.",
                 code="leave_revert_window_closed",
@@ -500,7 +547,7 @@ def cancel_leave_request(
                 code="not_leave_requester",
             )
         raise ConflictAppError(
-            "Only pending or future approved leave requests can be cancelled.",
+            "Only pending or current/future approved leave requests can be cancelled.",
             code="leave_request_cannot_cancel",
         )
 
@@ -553,6 +600,22 @@ def cancel_leave_request(
             related_object_type="leave_request",
             related_object_id=locked_req.id,
         )
+        if before_status == LeaveRequestStatus.APPROVED and actor.pk != locked_req.requester_id:
+            req_title, req_message = render_leave_reverted_by_admin(
+                admin=actor,
+                leave_type_name=locked_req.leave_type.name,
+                start_date=locked_req.start_date,
+                end_date=locked_req.end_date,
+            )
+            create_notification(
+                recipient=locked_req.requester,
+                notification_type=NotificationType.LEAVE_CANCELLED,
+                title=req_title,
+                message=req_message,
+                actor=actor,
+                related_object_type="leave_request",
+                related_object_id=locked_req.id,
+            )
     if before_status == LeaveRequestStatus.APPROVED:
         from attendance.services import recompute_attendance
 

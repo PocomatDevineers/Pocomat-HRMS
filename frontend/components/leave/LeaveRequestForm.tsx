@@ -13,9 +13,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { usePolicy } from "@/hooks/usePolicy";
 import { getErrorMessage, getNonFieldError, mapFieldErrors } from "@/lib/errorHelpers";
-import { POLICY } from "@/lib/policy";
-import { leaveRequestSchema, type LeaveRequestFormValues } from "@/schemas/leaveSchema";
+import { CLIENT_POLICY, formatDayListLabel } from "@/lib/policy";
+import { createLeaveRequestSchema, type LeaveRequestFormValues } from "@/schemas/leaveSchema";
 import type { LeaveType } from "@/types/leave";
 
 interface LeaveRequestFormProps {
@@ -28,8 +29,8 @@ interface LeaveRequestFormProps {
 }
 
 const FIELD_HEIGHT = "h-11 md:h-9";
-const MAX_FILES = POLICY.leave.documentMaxFiles;
-const MAX_BYTES = POLICY.leave.documentMaxBytes;
+const MAX_FILES = CLIENT_POLICY.leave.documentMaxFiles;
+const MAX_BYTES = CLIENT_POLICY.leave.documentMaxBytes;
 const MAX_MB = Math.round(MAX_BYTES / (1024 * 1024));
 const FORM_FIELD_KEYS = new Set<string>([
   "leaveTypeId",
@@ -47,7 +48,7 @@ const REASON_CATEGORY_ITEMS = [
 ];
 
 function isAcceptedDocumentFile(file: File): boolean {
-  const mimeOk = (POLICY.leave.acceptedDocumentMimeTypes as readonly string[]).includes(file.type);
+  const mimeOk = (CLIENT_POLICY.leave.acceptedDocumentMimeTypes as readonly string[]).includes(file.type);
   if (mimeOk) return true;
   const lower = file.name.toLowerCase();
   return [".pdf", ".jpg", ".jpeg", ".png"].some((ext) => lower.endsWith(ext));
@@ -61,6 +62,11 @@ export function LeaveRequestForm({
   submitLabel = "Submit request",
   className = "",
 }: LeaveRequestFormProps) {
+  const { policy, loading: policyLoading } = usePolicy();
+  const validationSchema = useMemo(
+    () => createLeaveRequestSchema(policy.leave.reason_min_length),
+    [policy.leave.reason_min_length],
+  );
   const [formData, setFormData] = useState<LeaveRequestFormValues>({
     leaveTypeId: defaultValues?.leaveTypeId ?? "",
     startDate: defaultValues?.startDate ?? "",
@@ -140,8 +146,8 @@ export function LeaveRequestForm({
     setFiles(combined);
   };
 
-  const proofRequired = (POLICY.leave.proofRequiredCategories as readonly string[]).includes(
-    formData.reasonCategory,
+  const proofRequired = policy.leave.proof_required_categories.includes(
+    formData.reasonCategory.toLowerCase(),
   );
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -152,7 +158,7 @@ export function LeaveRequestForm({
     setNonFieldError("");
     setFileError("");
 
-    const result = leaveRequestSchema.safeParse(formData);
+    const result = validationSchema.safeParse(formData);
     if (!result.success) {
       const fieldErrors: Record<string, string> = {};
       for (const issue of result.error.issues) {
@@ -343,16 +349,16 @@ export function LeaveRequestForm({
         <Label htmlFor="reason">
           Reason <span className="text-destructive">*</span>{" "}
           <span className="text-xs font-normal text-muted-foreground">
-            (min {POLICY.leave.reasonMinLength} characters)
+            (min {policy.leave.reason_min_length} characters)
           </span>
         </Label>
         <Textarea
           id="reason"
           value={formData.reason}
           onChange={(e) => handleChange("reason", e.target.value)}
-          placeholder={`Briefly explain the reason for your leave (at least ${POLICY.leave.reasonMinLength} characters)`}
+          placeholder={`Briefly explain the reason for your leave (at least ${policy.leave.reason_min_length} characters)`}
           rows={4}
-          maxLength={POLICY.leave.reasonMaxLength}
+          maxLength={CLIENT_POLICY.leave.reasonMaxLength}
           aria-invalid={!!errors.reason}
           aria-describedby={errors.reason ? "reason-error" : undefined}
         />
@@ -361,7 +367,7 @@ export function LeaveRequestForm({
             {errors.reason ?? ""}
           </span>
           <span>
-            {formData.reason.length}/{POLICY.leave.reasonMaxLength}
+            {formData.reason.length}/{CLIENT_POLICY.leave.reasonMaxLength}
           </span>
         </div>
       </div>
@@ -382,7 +388,9 @@ export function LeaveRequestForm({
         </div>
         {formData.reasonCategory === "travel" ? (
           <p className="text-xs text-amber-700 dark:text-amber-300">
-            Requires a hotel bill dated the same day as the leave request (must be uploaded today).
+            {policy.leave.travel_proof_window_days === 0
+              ? "Requires a hotel bill dated the same day as the leave request (must be uploaded today)."
+              : `Requires a hotel bill uploaded within ${policy.leave.travel_proof_window_days} day(s) of submitting the request.`}
           </p>
         ) : formData.reasonCategory === "sick" ? (
           <p className="text-xs text-muted-foreground">
@@ -395,7 +403,7 @@ export function LeaveRequestForm({
           <input
             id="proofFiles"
             type="file"
-            accept={POLICY.leave.acceptedDocumentExtensions}
+            accept={CLIENT_POLICY.leave.acceptedDocumentExtensions}
             multiple
             className="hidden"
             onChange={handleFilesSelected}
@@ -430,7 +438,8 @@ export function LeaveRequestForm({
 
       <div className="rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground">
         Working days are calculated by the system per calendar month based on company rules (
-        {POLICY.workingDays.label}, {POLICY.workingDays.weeklyOffLabel} off).
+        {formatDayListLabel(policy.working_days)}, {formatDayListLabel(policy.weekly_off_days)} off).
+        {policyLoading ? " Syncing latest policy..." : ""}
       </div>
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

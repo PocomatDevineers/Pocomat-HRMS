@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from django.conf import settings
@@ -11,7 +11,7 @@ from core.api.exceptions import (
     PermissionDeniedAppError,
     ValidationAppError,
 )
-from core.services import business_today, record_audit
+from core.services import business_timezone, business_today, record_audit
 from notifications.models import NotificationType
 from notifications.services import (
     create_notification,
@@ -81,6 +81,24 @@ def _validate_project_membership(author: User, project: Project | None) -> None:
         )
 
 
+def get_report_edit_deadline(report: DailyReport) -> datetime:
+    """Return the end-of-day edit cutoff datetime in business timezone (Asia/Kathmandu)."""
+    cutoff_days = int(getattr(settings, "REPORT_EDIT_CUTOFF_DAYS", 1))
+    deadline_date = report.report_date + timedelta(days=cutoff_days)
+    return datetime.combine(deadline_date, time(23, 59, 59), tzinfo=business_timezone())
+
+
+def is_report_editable(report: DailyReport, *, today: date | None = None) -> bool:
+    """Return True if `report` is not approved and still within the edit cutoff."""
+    latest = get_latest_review(report)
+    if latest is not None and latest.status == ReportReviewStatus.APPROVED:
+        return False
+
+    current_day = today if today is not None else business_today()
+    deadline_date = get_report_edit_deadline(report).astimezone(business_timezone()).date()
+    return current_day <= deadline_date
+
+
 def _ensure_report_editable(report: DailyReport) -> None:
     latest = get_latest_review(report)
     if latest is not None and latest.status == ReportReviewStatus.APPROVED:
@@ -89,9 +107,8 @@ def _ensure_report_editable(report: DailyReport) -> None:
             code="report_already_approved",
         )
 
-    today = business_today()
-    cutoff_days = int(getattr(settings, "REPORT_EDIT_CUTOFF_DAYS", 1))
-    if (today - report.report_date).days > cutoff_days:
+    if not is_report_editable(report):
+        cutoff_days = int(getattr(settings, "REPORT_EDIT_CUTOFF_DAYS", 1))
         raise ValidationAppError(
             f"Reports can only be edited within {cutoff_days} days of the report date.",
             code="report_edit_cutoff_exceeded",
@@ -173,7 +190,7 @@ def create_report(
             title=title,
             message=message,
             actor=actor,
-            related_object_type="report",
+            related_object_type="daily_report",
             related_object_id=report.id,
         )
 
@@ -269,7 +286,7 @@ def submit_report(
         title=title,
         message=message,
         actor=actor,
-        related_object_type="report",
+        related_object_type="daily_report",
         related_object_id=report.id,
     )
     return report
@@ -345,7 +362,7 @@ def review_report(
         title=title,
         message=message,
         actor=actor,
-        related_object_type="report",
+        related_object_type="daily_report",
         related_object_id=report.id,
     )
     return review

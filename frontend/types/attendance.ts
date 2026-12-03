@@ -24,6 +24,7 @@ export interface AttendanceDay {
   first_in: string | null; // ISO datetime
   last_out: string | null; // ISO datetime
   worked_minutes: number;
+  is_full_day: boolean;
   status: AttendanceStatus;
   is_corrected: boolean;
   source: string;

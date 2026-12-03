@@ -1,65 +1,44 @@
-import { diffCalendarDays, getBusinessTodayIso, shiftIsoDate } from "@/lib/dates";
-import { POLICY } from "@/lib/policy";
+import { getBusinessTodayIso, shiftIsoDate } from "@/lib/dates";
+import { DEFAULT_POLICY } from "@/lib/policy";
 import type { DailyReport } from "@/types/dailyReport";
 
-/** Whether a report date is within the editable window (same day and day after in business timezone). */
-export function isWithinReportEditWindow(
-  reportDateIso: string,
-  todayIso: string = getBusinessTodayIso(),
-): boolean {
-  const age = diffCalendarDays(todayIso, reportDateIso);
-  return age >= 0 && age <= POLICY.dailyReport.editCutoffDays;
-}
-
-/** Whether a daily report is locked read-only (approved or outside edit window). */
-export function isReportLocked(
-  report: DailyReport,
-  todayIso: string = getBusinessTodayIso(),
-): boolean {
-  return report.reviewStatus === "approved" || !isWithinReportEditWindow(report.reportDate, todayIso);
+/** Whether a daily report is locked read-only according to backend `is_editable`. */
+export function isReportLocked(report: DailyReport): boolean {
+  return !report.isEditable;
 }
 
 /**
- * Editable on the same day and the day after only (both draft and submitted,
- * unless already approved).
+ * Editable while backend `is_editable` is true.
  */
-export function canEditDailyReport(
-  report: DailyReport,
-  todayIso: string = getBusinessTodayIso(),
-): boolean {
-  return !isReportLocked(report, todayIso);
+export function canEditDailyReport(report: DailyReport): boolean {
+  return Boolean(report.isEditable);
 }
 
 /**
- * Submittable within the edit window when still a draft or when changes were requested.
+ * Submittable while editable and still a draft or when changes were requested.
  */
-export function canSubmitDailyReport(
-  report: DailyReport,
-  todayIso: string = getBusinessTodayIso(),
-): boolean {
+export function canSubmitDailyReport(report: DailyReport): boolean {
   return (
-    !isReportLocked(report, todayIso) &&
+    Boolean(report.isEditable) &&
     (report.status === "draft" || report.reviewStatus === "needs_changes")
   );
 }
 
 /** Human-readable lock label for read-only reports, or null if still editable. */
-export function getReportLockReason(
-  report: DailyReport,
-  todayIso: string = getBusinessTodayIso(),
-): string | null {
+export function getReportLockReason(report: DailyReport): string | null {
+  if (report.isEditable) {
+    return null;
+  }
   if (report.reviewStatus === "approved") {
     return "Approved · Read-only";
   }
-  if (!isWithinReportEditWindow(report.reportDate, todayIso)) {
-    return "Locked · Read-only";
-  }
-  return null;
+  return "Locked · Read-only";
 }
 
 /** Earliest report_date (YYYY-MM-DD) permitted by backfill policy in business timezone. */
 export function getReportBackfillMinDate(
   todayIso: string = getBusinessTodayIso(),
+  backfillWindowDays: number = DEFAULT_POLICY.daily_reports.backfill_window_days,
 ): string {
-  return shiftIsoDate(todayIso, -POLICY.dailyReport.backfillWindowDays);
+  return shiftIsoDate(todayIso, -backfillWindowDays);
 }

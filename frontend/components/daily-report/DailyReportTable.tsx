@@ -12,12 +12,13 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { usePolicy } from "@/hooks/usePolicy";
 import {
   canEditDailyReport,
   canSubmitDailyReport,
   getReportLockReason,
 } from "@/lib/dailyReportRules";
-import { formatDate } from "@/lib/dates";
+import { formatDate, formatDateTimeInTimezone } from "@/lib/dates";
 import type { DailyReport } from "@/types/dailyReport";
 import { ReportStatusBadge, ReviewStatusBadge } from "@/components/daily-report/ReportStatusBadges";
 
@@ -33,48 +34,61 @@ interface Props {
 
 function Actions({
   report,
+  businessTimezone,
   onView,
   onEdit,
   onSubmit,
   onReview,
-}: Omit<Props, "reports" | "showAuthor" | "className"> & { report: DailyReport }) {
+}: Omit<Props, "reports" | "showAuthor" | "className"> & {
+  report: DailyReport;
+  businessTimezone: string;
+}) {
   const canEdit = Boolean(onEdit) && canEditDailyReport(report);
   const canSubmit = Boolean(onSubmit) && canSubmitDailyReport(report);
   const lockReason = onEdit ? getReportLockReason(report) : null;
+  const deadlineLabel =
+    onEdit && report.isEditable && report.editDeadlineAt
+      ? `Editable until ${formatDateTimeInTimezone(report.editDeadlineAt, businessTimezone)}`
+      : null;
 
   return (
-    <div className="flex flex-wrap items-center justify-end gap-1.5">
-      {lockReason && (
-        <span
-          title={lockReason}
-          className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
-        >
-          <Lock className="h-3 w-3" />
-          Read-only
-        </span>
-      )}
-      <Button variant="ghost" size="sm" onClick={() => onView(report)}>
-        <Eye className="mr-1 h-3.5 w-3.5" />
-        View
-      </Button>
-      {canEdit && (
-        <Button variant="outline" size="sm" onClick={() => onEdit?.(report)}>
-          <Pencil className="mr-1 h-3.5 w-3.5" />
-          Edit
+    <div className="flex flex-col items-end gap-1">
+      <div className="flex flex-wrap items-center justify-end gap-1.5">
+        {lockReason && (
+          <span
+            title={lockReason}
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+          >
+            <Lock className="h-3 w-3" />
+            Read-only
+          </span>
+        )}
+        <Button variant="ghost" size="sm" onClick={() => onView(report)}>
+          <Eye className="mr-1 h-3.5 w-3.5" />
+          View
         </Button>
-      )}
-      {canSubmit && (
-        <Button size="sm" onClick={() => onSubmit?.(report)}>
-          <Send className="mr-1 h-3.5 w-3.5" />
-          {report.reviewStatus === "needs_changes" ? "Resubmit" : "Submit"}
-        </Button>
-      )}
-      {onReview && report.status === "submitted" && report.reviewStatus !== "approved" && (
-        <Button size="sm" onClick={() => onReview(report)}>
-          <ShieldCheck className="mr-1 h-3.5 w-3.5" />
-          Review
-        </Button>
-      )}
+        {canEdit && (
+          <Button variant="outline" size="sm" onClick={() => onEdit?.(report)}>
+            <Pencil className="mr-1 h-3.5 w-3.5" />
+            Edit
+          </Button>
+        )}
+        {canSubmit && (
+          <Button size="sm" onClick={() => onSubmit?.(report)}>
+            <Send className="mr-1 h-3.5 w-3.5" />
+            {report.reviewStatus === "needs_changes" ? "Resubmit" : "Submit"}
+          </Button>
+        )}
+        {onReview && report.status === "submitted" && report.reviewStatus !== "approved" && (
+          <Button size="sm" onClick={() => onReview(report)}>
+            <ShieldCheck className="mr-1 h-3.5 w-3.5" />
+            Review
+          </Button>
+        )}
+      </div>
+      {deadlineLabel ? (
+        <span className="text-[11px] text-muted-foreground">{deadlineLabel}</span>
+      ) : null}
     </div>
   );
 }
@@ -109,6 +123,8 @@ export function DailyReportTable({
   onReview,
   className = "",
 }: Props) {
+  const { policy } = usePolicy();
+
   return (
     <>
       {/* Desktop table */}
@@ -170,6 +186,7 @@ export function DailyReportTable({
                   <td className="px-4 py-3">
                     <Actions
                       report={report}
+                      businessTimezone={policy.business_timezone}
                       onView={onView}
                       onEdit={onEdit}
                       onSubmit={onSubmit}
@@ -226,6 +243,7 @@ export function DailyReportTable({
               <div className="border-t border-border pt-3">
                 <Actions
                   report={report}
+                  businessTimezone={policy.business_timezone}
                   onView={onView}
                   onEdit={onEdit}
                   onSubmit={onSubmit}

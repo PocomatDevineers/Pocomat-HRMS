@@ -1,11 +1,11 @@
 import type { LeaveReasonCategory, LeaveRequest, LeaveStatus } from "@/types/leave";
 import type { SessionUser } from "@/types/auth";
 import { diffCalendarDays, getBusinessTodayIso } from "@/lib/dates";
-import { POLICY } from "@/lib/policy";
+import { DEFAULT_POLICY } from "@/lib/policy";
 
 /**
  * Client-side hints for UI controls. The server is the final authority.
- * These functions only suggest when to show or hide buttons; never enforce business logic.
+ * Revert eligibility (`canRevert` / `revertDeadlineAt`) comes directly from the backend.
  */
 
 const REASON_CATEGORY_LABELS: Record<LeaveReasonCategory, string> = {
@@ -20,59 +20,13 @@ export function formatReasonCategory(category: LeaveReasonCategory | undefined):
 }
 
 /**
- * Timestamp when an approved leave request was approved (latest APPROVED decision,
- * or request creation timestamp if no decision record exists).
- */
-export function getApprovedAt(request: LeaveRequest): Date | null {
-  if (request.status !== "APPROVED") return null;
-  const approvedDecision = request.decisions.find((d) => d.decision === "APPROVED");
-  const iso = approvedDecision?.decidedAt ?? request.createdAt;
-  const parsed = new Date(iso);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
-
-/** Deadline until which an approved leave request can be reverted (24h from approval). */
-export function getRevertDeadline(request: LeaveRequest): Date | null {
-  const approvedAt = getApprovedAt(request);
-  if (!approvedAt) return null;
-  return new Date(approvedAt.getTime() + POLICY.leave.revertWindowHours * 3600 * 1000);
-}
-
-/** Whether the current instant is within the 24-hour revert window for an approved request. */
-export function isWithinRevertWindow(request: LeaveRequest, now: Date = new Date()): boolean {
-  const deadline = getRevertDeadline(request);
-  return deadline !== null && now.getTime() <= deadline.getTime();
-}
-
-/**
- * Hint: Can the current user revert an APPROVED leave request?
- * - Requester OR Admin
- * - Status: APPROVED
- * - Within 24 hours of approval
- * - Start date is strictly after business today (backend constraint)
- */
-export function canRevertApprovedHint(
-  request: LeaveRequest,
-  currentUser: SessionUser | null | undefined,
-  now: Date = new Date(),
-): boolean {
-  if (!currentUser || request.status !== "APPROVED") return false;
-  const isRequester = request.requester.id === currentUser.id;
-  const isAdmin = currentUser.role === "admin";
-  if (!isRequester && !isAdmin) return false;
-  if (!isWithinRevertWindow(request, now)) return false;
-  return request.startDate > getBusinessTodayIso(POLICY.businessTimezone, now);
-}
-
-/**
  * Hint: Can the current user cancel or revert this leave request?
  * - PENDING: requester only
- * - APPROVED: requester or Admin, inside 24h revert window and before start date
+ * - APPROVED: authoritative `request.canRevert` from backend
  */
 export function canCancelHint(
   request: LeaveRequest,
   currentUser: SessionUser | null | undefined,
-  now: Date = new Date(),
 ): boolean {
   if (!currentUser) return false;
 
@@ -81,24 +35,32 @@ export function canCancelHint(
   }
 
   if (request.status === "APPROVED") {
-    return canRevertApprovedHint(request, currentUser, now);
+    return Boolean(request.canRevert);
   }
 
   return false;
 }
 
-/** Whether a travel request is still within the same-day proof upload window in business timezone. */
+/** Whether a travel request is still within the proof upload window in business timezone. */
 export function isWithinTravelProofWindow(
   request: LeaveRequest,
-  now: Date = new Date(),
+  options?: {
+    businessTimezone?: string;
+    travelProofWindowDays?: number;
+    now?: Date;
+  },
 ): boolean {
   if (request.reasonCategory !== "travel") return true;
   const createdDate = new Date(request.createdAt);
   if (Number.isNaN(createdDate.getTime())) return true;
-  const todayIso = getBusinessTodayIso(POLICY.businessTimezone, now);
-  const createdIso = getBusinessTodayIso(POLICY.businessTimezone, createdDate);
+  const tz = options?.businessTimezone ?? DEFAULT_POLICY.business_timezone;
+  const windowDays =
+    options?.travelProofWindowDays ?? DEFAULT_POLICY.leave.travel_proof_window_days;
+  const now = options?.now ?? new Date();
+  const todayIso = getBusinessTodayIso(tz, now);
+  const createdIso = getBusinessTodayIso(tz, createdDate);
   const ageDays = diffCalendarDays(todayIso, createdIso);
-  return ageDays <= POLICY.leave.travelProofWindowDays;
+  return ageDays <= windowDays;
 }
 
 /**
@@ -130,7 +92,7 @@ export function canDecideHint(
 export function getCancelDisabledReason(
   request: LeaveRequest,
   currentUser: SessionUser | null | undefined,
-  now: Date = new Date(),
+  revertWindowHours: number = DEFAULT_POLICY.leave.revert_window_hours,
 ): string {
   if (!currentUser) return "";
 
@@ -150,16 +112,11 @@ export function getCancelDisabledReason(
   }
 
   if (request.status === "APPROVED") {
+    if (request.canRevert) return "";
     if (!isRequester && !isAdmin) {
       return "Only the requester or an HR administrator can revert an approved leave";
     }
-    if (!isWithinRevertWindow(request, now)) {
-      return `Approved leave can only be reverted within ${POLICY.leave.revertWindowHours} hours of approval`;
-    }
-    const todayIso = getBusinessTodayIso(POLICY.businessTimezone, now);
-    if (request.startDate <= todayIso) {
-      return "Approved leave cannot be reverted on or after its start date";
-    }
+    return `Approved leave can only be reverted within ${revertWindowHours} hours of approval and before its start date has passed`;
   }
 
   return "";

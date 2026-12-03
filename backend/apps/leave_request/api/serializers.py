@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from accounts.models import UserRole
@@ -16,8 +17,10 @@ from leave_request.models import (
 )
 from leave_request.services import (
     can_access_leave_documents,
+    can_revert_leave_request,
     format_month,
     get_balance_pending_days,
+    get_leave_revert_deadline,
     is_proof_required,
 )
 
@@ -289,6 +292,8 @@ class LeaveRequestSerializer(serializers.ModelSerializer):
     proof_required = serializers.SerializerMethodField()
     has_proof = serializers.SerializerMethodField()
     documents_count = serializers.SerializerMethodField()
+    can_revert = serializers.SerializerMethodField()
+    revert_deadline_at = serializers.SerializerMethodField()
     allocations = serializers.SerializerMethodField()
     decisions = serializers.SerializerMethodField()
 
@@ -306,6 +311,8 @@ class LeaveRequestSerializer(serializers.ModelSerializer):
             "proof_required",
             "has_proof",
             "documents_count",
+            "can_revert",
+            "revert_deadline_at",
             "status",
             "days_count",
             "allocations",
@@ -329,6 +336,18 @@ class LeaveRequestSerializer(serializers.ModelSerializer):
 
     def get_documents_count(self, obj: LeaveRequest) -> int:
         return self._documents_count(obj)
+
+    def get_can_revert(self, obj: LeaveRequest) -> bool:
+        request = self.context.get("request")
+        viewer = getattr(request, "user", None) if request is not None else None
+        return can_revert_leave_request(viewer, obj)
+
+    @extend_schema_field(serializers.DateTimeField(allow_null=True))
+    def get_revert_deadline_at(self, obj: LeaveRequest) -> str | None:
+        deadline = get_leave_revert_deadline(obj)
+        if deadline is None:
+            return None
+        return serializers.DateTimeField().to_representation(deadline)
 
     def to_representation(self, instance: LeaveRequest):
         data = super().to_representation(instance)

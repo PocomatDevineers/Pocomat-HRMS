@@ -339,8 +339,9 @@ class TestIngestDebounceTimezoneAndStatuses:
         emp_left.profile.end_date = d_mid
         emp_left.profile.save(update_fields=["end_date"])
         admin = create_admin(join_date=d_start)
+        intern_untracked = create_user(role=UserRole.INTERN, join_date=d_start)
 
-        # Employment window & untracked Admin role
+        # Employment window & tracked Admin role
         recompute_attendance(
             user_ids=[emp_mid.id, emp_left.id, admin.id],
             date_from=d_start,
@@ -350,7 +351,15 @@ class TestIngestDebounceTimezoneAndStatuses:
         assert AttendanceDay.objects.filter(user=emp_mid, date=d_mid).exists()
         assert AttendanceDay.objects.filter(user=emp_left, date=d_mid).exists()
         assert not AttendanceDay.objects.filter(user=emp_left, date__gt=d_mid).exists()
-        assert not AttendanceDay.objects.filter(user=admin).exists()
+        assert AttendanceDay.objects.filter(user=admin, date=d_mid).exists()
+
+        with override_settings(ATTENDANCE_TRACKED_ROLES=["employee"]):
+            recompute_attendance(
+                user_ids=[intern_untracked.id],
+                date_from=d_start,
+                date_to=d_end,
+            )
+            assert not AttendanceDay.objects.filter(user=intern_untracked).exists()
 
         # Future dates produce no rows
         recompute_attendance(
@@ -708,3 +717,154 @@ class TestHooksCorrectionsPermissionsAndCommands:
         ):
             assert expected in schema, f"Missing OpenAPI path: {expected}"
         assert not any("iclock" in p.lower() for p in schema)
+
+    def test_is_full_day_flag_filter_and_present_counts(self, auth_client):
+        from attendance.services import count_full_day_present
+
+        admin = create_admin()
+        emp = create_user(role=UserRole.EMPLOYEE, join_date=date(2025, 1, 1))
+        device = Device.objects.create(
+            serial_number="ZK-FULLDAY", name="Full Day Gate", timezone="Asia/Kathmandu"
+        )
+        DeviceUserMapping.objects.create(
+            device=device, pin="88", user=emp, start_date=date(2025, 1, 1)
+        )
+
+        monday = _past_monday(14)
+        tuesday = monday + timedelta(days=1)
+
+        # Mon: 4h59m (299m), Tue: 5h00m (300m)
+        punches = [
+            {"pin": "88", "punched_at": _ktm_dt(monday, 10, 0)},
+            {"pin": "88", "punched_at": _ktm_dt(monday, 14, 59)},
+            {"pin": "88", "punched_at": _ktm_dt(tuesday, 10, 0)},
+            {"pin": "88", "punched_at": _ktm_dt(tuesday, 15, 0)},
+        ]
+        ingest_punches(device=device, rows=punches, source=PunchSource.IMPORT)
+        recompute_attendance(user_ids=[emp.id], date_from=monday, date_to=tuesday)
+
+        emp_client = auth_client(emp)
+        admin_client = auth_client(admin)
+
+        me_resp = emp_client.get(
+            f"/api/v1/attendance/me?date_from={monday.isoformat()}&date_to={tuesday.isoformat()}"
+        )
+        assert me_resp.status_code == 200
+        rows_by_date = {r["date"]: r for r in me_resp.json()["results"]}
+        assert rows_by_date[monday.isoformat()]["worked_minutes"] == 299
+        assert rows_by_date[monday.isoformat()]["status"] == AttendanceStatus.PRESENT
+        assert rows_by_date[monday.isoformat()]["is_full_day"] is False
+        assert rows_by_date[tuesday.isoformat()]["worked_minutes"] == 300
+        assert rows_by_date[tuesday.isoformat()]["status"] == AttendanceStatus.PRESENT
+        assert rows_by_date[tuesday.isoformat()]["is_full_day"] is True
+
+        # Filter ?is_full_day=true and ?status=present&is_full_day=true exclude 4h59m
+        full_only = emp_client.get(
+            f"/api/v1/attendance/me?date_from={monday.isoformat()}&date_to={tuesday.isoformat()}&status=present&is_full_day=true"
+        )
+        assert full_only.status_code == 200
+        assert [r["date"] for r in full_only.json()["results"]] == [tuesday.isoformat()]
+
+        not_full = emp_client.get(
+            f"/api/v1/attendance/me?date_from={monday.isoformat()}&date_to={tuesday.isoformat()}&is_full_day=false"
+        )
+        assert not_full.status_code == 200
+        assert [r["date"] for r in not_full.json()["results"]] == [monday.isoformat()]
+
+        # Detail endpoint includes is_full_day
+        mon_obj = AttendanceDay.objects.get(user=emp, date=monday)
+        tue_obj = AttendanceDay.objects.get(user=emp, date=tuesday)
+        assert emp_client.get(f"/api/v1/attendance/days/{mon_obj.id}").json()["is_full_day"] is False
+        assert emp_client.get(f"/api/v1/attendance/days/{tue_obj.id}").json()["is_full_day"] is True
+
+        # Team endpoint supports ?is_full_day=true
+        team_full = admin_client.get(
+            f"/api/v1/attendance/team?user_id={emp.id}&date_from={monday.isoformat()}&date_to={tuesday.isoformat()}&is_full_day=true"
+        )
+        assert team_full.status_code == 200
+        assert [r["date"] for r in team_full.json()["results"]] == [tuesday.isoformat()]
+
+        # Helper count excludes 4h59m and counts 5h00m
+        assert count_full_day_present(AttendanceDay.objects.filter(user=emp)) == 1
+
+        # Threshold is read from settings, not hardcoded
+        with override_settings(ATTENDANCE_FULL_DAY_MINUTES=240):
+            override_resp = emp_client.get(
+                f"/api/v1/attendance/me?date_from={monday.isoformat()}&date_to={tuesday.isoformat()}&is_full_day=true"
+            )
+            assert override_resp.status_code == 200
+            assert len(override_resp.json()["results"]) == 2
+            assert all(r["is_full_day"] is True for r in override_resp.json()["results"])
+            assert count_full_day_present(AttendanceDay.objects.filter(user=emp)) == 2
+
+    def test_admin_tracked_gets_weekly_off_on_saturday_and_absent_on_weekday(self):
+        from django.conf import settings as django_settings
+
+        assert "admin" in django_settings.ATTENDANCE_TRACKED_ROLES
+        admin = create_admin(join_date=date(2025, 1, 1))
+        monday = _past_monday(14)
+        saturday = monday + timedelta(days=5)
+
+        recompute_attendance(user_ids=None, date_from=monday, date_to=saturday)
+
+        assert AttendanceDay.objects.get(user=admin, date=monday).status == AttendanceStatus.ABSENT
+        assert (
+            AttendanceDay.objects.get(user=admin, date=saturday).status
+            == AttendanceStatus.WEEKLY_OFF
+        )
+
+    def test_correction_post_checks_admin_role_before_user_lookup(self, auth_client):
+        import uuid
+
+        admin = create_admin()
+        dept = create_department(name="Engineering", code="CORRORD")
+        mgr = create_user(role=UserRole.EMPLOYEE, join_date=date(2025, 1, 1))
+        emp = create_user(role=UserRole.EMPLOYEE, join_date=date(2025, 1, 1))
+        create_membership(user=mgr, department=dept, is_manager=True)
+        create_membership(user=emp, department=dept, is_manager=False)
+
+        today = business_today()
+        d = today - timedelta(days=1)
+
+        # Non-admin (both employee and manager) posting for an existing user -> 403
+        for non_admin in (emp, mgr):
+            client = auth_client(non_admin)
+            existing_resp = client.post(
+                "/api/v1/attendance/corrections",
+                {
+                    "user_id": str(emp.id),
+                    "date": d.isoformat(),
+                    "status_override": AttendanceStatus.PRESENT,
+                    "reason": "Attempt on existing user",
+                },
+                format="json",
+            )
+            assert existing_resp.status_code == 403
+            assert existing_resp.json()["error"]["code"] == "permission_denied"
+
+            # Non-admin posting for a nonexistent user -> ALSO 403 (not 404)
+            unknown_resp = client.post(
+                "/api/v1/attendance/corrections",
+                {
+                    "user_id": str(uuid.uuid4()),
+                    "date": d.isoformat(),
+                    "status_override": AttendanceStatus.PRESENT,
+                    "reason": "Attempt to probe user ID",
+                },
+                format="json",
+            )
+            assert unknown_resp.status_code == 403
+            assert unknown_resp.json()["error"]["code"] == "permission_denied"
+
+        # Admin posting for a nonexistent user -> 404
+        admin_unknown = auth_client(admin).post(
+            "/api/v1/attendance/corrections",
+            {
+                "user_id": str(uuid.uuid4()),
+                "date": d.isoformat(),
+                "status_override": AttendanceStatus.PRESENT,
+                "reason": "Unknown target user",
+            },
+            format="json",
+        )
+        assert admin_unknown.status_code == 404

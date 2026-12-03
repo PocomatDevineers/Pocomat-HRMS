@@ -1,8 +1,15 @@
 from django.conf import settings
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from reports.models import DailyReport, ReportReview, ReportReviewStatus, ReportStatus
-from reports.services import compute_review_status, get_latest_review
+from reports.services import (
+    compute_review_status,
+    get_latest_review,
+    get_report_edit_deadline,
+    is_report_editable,
+)
 
 
 class ReportUserSummarySerializer(serializers.Serializer):
@@ -51,6 +58,8 @@ class DailyReportSerializer(serializers.ModelSerializer):
     project = ReportProjectSummarySerializer(read_only=True, allow_null=True)
     review_status = serializers.SerializerMethodField()
     review_mandatory = serializers.SerializerMethodField()
+    is_editable = serializers.SerializerMethodField()
+    edit_deadline_at = serializers.SerializerMethodField()
     latest_review = serializers.SerializerMethodField()
     reviews = serializers.SerializerMethodField()
 
@@ -66,6 +75,8 @@ class DailyReportSerializer(serializers.ModelSerializer):
             "submitted_at",
             "review_status",
             "review_mandatory",
+            "is_editable",
+            "edit_deadline_at",
             "latest_review",
             "reviews",
             "created_at",
@@ -78,6 +89,13 @@ class DailyReportSerializer(serializers.ModelSerializer):
 
     def get_review_mandatory(self, obj: DailyReport) -> bool:
         return bool(getattr(settings, "REPORT_REVIEW_MANDATORY", True))
+
+    def get_is_editable(self, obj: DailyReport) -> bool:
+        return is_report_editable(obj)
+
+    @extend_schema_field(OpenApiTypes.DATETIME)
+    def get_edit_deadline_at(self, obj: DailyReport) -> str:
+        return get_report_edit_deadline(obj).isoformat()
 
     def get_latest_review(self, obj: DailyReport) -> dict | None:
         latest = get_latest_review(obj)

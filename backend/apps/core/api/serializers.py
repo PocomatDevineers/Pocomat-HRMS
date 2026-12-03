@@ -83,3 +83,49 @@ class SystemSettingsSerializer(serializers.Serializer):
     leave = LeavePolicySettingsSerializer(required=False)
     projects = ProjectPolicySettingsSerializer(required=False)
     notifications = NotificationPolicySettingsSerializer(required=False)
+
+
+class AttendancePolicySerializer(serializers.Serializer):
+    work_start_time = serializers.CharField()
+    work_end_time = serializers.CharField()
+    full_day_minutes = serializers.IntegerField()
+    correction_window_days = serializers.IntegerField()
+    tracked_roles = serializers.ListField(child=serializers.CharField())
+
+
+class LeaveTypePolicyItemSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    name = serializers.CharField()
+    monthly_allowance = serializers.CharField()
+    carries_over = serializers.BooleanField()
+    carry_over_max_days = serializers.CharField()
+
+
+class CasualCarryOverPolicySerializer(serializers.Serializer):
+    carries_over = serializers.BooleanField()
+    max_days = serializers.CharField()
+
+
+class LeavePolicySerializer(serializers.Serializer):
+    monthly_allowance_by_type = LeaveTypePolicyItemSerializer(many=True)
+    casual_carry_over = CasualCarryOverPolicySerializer()
+    revert_window_hours = serializers.IntegerField()
+    reason_min_length = serializers.IntegerField()
+    proof_required_categories = serializers.ListField(child=serializers.CharField())
+    travel_proof_window_days = serializers.IntegerField()
+
+
+class DailyReportPolicySerializer(serializers.Serializer):
+    edit_cutoff_days = serializers.IntegerField()
+    backfill_window_days = serializers.IntegerField()
+
+
+class PolicyResponseSerializer(serializers.Serializer):
+    business_timezone = serializers.CharField()
+    working_days = serializers.ListField(child=serializers.CharField())
+    working_day_numbers = serializers.ListField(child=serializers.IntegerField())
+    weekly_off_days = serializers.ListField(child=serializers.CharField())
+    weekly_off_day_numbers = serializers.ListField(child=serializers.IntegerField())
+    attendance = AttendancePolicySerializer()
+    leave = LeavePolicySerializer()
+    daily_reports = DailyReportPolicySerializer()

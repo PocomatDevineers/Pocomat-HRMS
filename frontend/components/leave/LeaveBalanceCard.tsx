@@ -3,7 +3,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { POLICY } from "@/lib/policy";
+import { usePolicy } from "@/hooks/usePolicy";
 import type { LeaveBalance } from "@/types/leave";
 
 interface LeaveBalanceCardProps {
@@ -12,6 +12,7 @@ interface LeaveBalanceCardProps {
 }
 
 export function LeaveBalanceCard({ balance, className = "" }: LeaveBalanceCardProps) {
+  const { policy } = usePolicy();
   const {
     leaveType,
     monthlyAllowance,
@@ -27,7 +28,12 @@ export function LeaveBalanceCard({ balance, className = "" }: LeaveBalanceCardPr
       ? monthlyAllowance
       : Math.max(0, allocatedDays - carriedInDays);
   const supportsCarryOver = Boolean(leaveType.carriesOver) || carriedInDays > 0;
-  const maxCarryDays = leaveType.carryOverMaxDays ?? POLICY.leave.casualCarryOverMaxDays;
+  const policyTypeItem = policy.leave.monthly_allowance_by_type.find(
+    (item) => item.code.toUpperCase() === leaveType.code.toUpperCase(),
+  );
+  const maxCarryDays =
+    leaveType.carryOverMaxDays ??
+    Number(policyTypeItem?.carry_over_max_days ?? policy.leave.casual_carry_over.max_days);
 
   const usedPercent = allocatedDays > 0 ? (usedDays / allocatedDays) * 100 : 0;
   const pendingPercent = allocatedDays > 0 ? (pendingDays / allocatedDays) * 100 : 0;

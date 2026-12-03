@@ -7,15 +7,25 @@ from attendance.models import (
     Device,
     DeviceUserMapping,
 )
+from attendance.services import get_full_day_minutes
 
 
 class AttendanceDayFilter(django_filters.FilterSet):
     status = django_filters.ChoiceFilter(choices=AttendanceStatus.choices)
     is_corrected = django_filters.BooleanFilter()
+    is_full_day = django_filters.BooleanFilter(method="filter_is_full_day")
 
     class Meta:
         model = AttendanceDay
-        fields = ["status", "is_corrected"]
+        fields = ["status", "is_corrected", "is_full_day"]
+
+    def filter_is_full_day(self, queryset, name, value):
+        full_day_minutes = get_full_day_minutes()
+        if value is True:
+            return queryset.filter(worked_minutes__gte=full_day_minutes)
+        if value is False:
+            return queryset.filter(worked_minutes__lt=full_day_minutes)
+        return queryset
 
 
 class AttendanceCorrectionFilter(django_filters.FilterSet):

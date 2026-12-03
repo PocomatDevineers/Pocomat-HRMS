@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useMyBalance } from "@/hooks/useMyBalance";
+import { usePolicy } from "@/hooks/usePolicy";
 import { getBusinessMonthIso, parseISO } from "@/lib/dates";
 import { getErrorMessage } from "@/lib/errorHelpers";
 
@@ -26,14 +27,15 @@ const MONTHS_BACK = 5;
 const MONTHS_AHEAD = 2;
 
 export function LeaveBalanceGrid({ className = "" }: LeaveBalanceGridProps) {
+  const { policy } = usePolicy();
   const [baseDate, setBaseDate] = useState<Date | null>(null);
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
 
   useEffect(() => {
-    const monthIso = getBusinessMonthIso();
+    const monthIso = getBusinessMonthIso(policy.business_timezone);
     setBaseDate(parseISO(`${monthIso}-01`));
-    setSelectedMonth(monthIso);
-  }, []);
+    setSelectedMonth((prev) => prev ?? monthIso);
+  }, [policy.business_timezone]);
 
   const { data: balances, loading, error, reload } = useMyBalance(selectedMonth ?? undefined);
 

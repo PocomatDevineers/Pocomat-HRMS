@@ -28,7 +28,7 @@ from leave_request.models import (
     LeaveType,
 )
 from leave_request.services import add_months, ensure_monthly_balances, format_month, month_start
-from notifications.models import Notification
+from notifications.models import Notification, NotificationType
 from tests.factories import (
     create_admin,
     create_department,
@@ -523,12 +523,13 @@ class TestLeaveBalancesReservationOverlapAndCancel:
         assert rej.status_code == 201
         assert LeaveRequest.objects.get(pk=r2_id).status == LeaveRequestStatus.REJECTED
 
-        # Past/today approved request cannot be cancelled
+        # Past approved request cannot be cancelled
+        past_day = today - timedelta(days=1)
         past_approved = LeaveRequest.objects.create(
             requester=emp,
             leave_type=lt,
-            start_date=today,
-            end_date=today,
+            start_date=past_day,
+            end_date=past_day,
             is_half_day=False,
             status=LeaveRequestStatus.APPROVED,
             days_count=Decimal("1.0"),
@@ -2502,3 +2503,200 @@ class TestLeaveProofDocumentsStorageRulesAndPrivacy:
             assert payload["document_id"] in (doc1_id, doc2_id)
             assert payload["size_bytes"] == len(secret_pdf_bytes)
             assert audit.actor_id in (emp.id, admin.id)
+
+
+@pytest.mark.django_db
+class TestLeaveRevertPolicy:
+    def test_same_day_revert_can_revert_fields_and_admin_revert_notifies_requester(
+        self, auth_client, monkeypatch
+    ):
+        admin = create_admin()
+        admin_two = create_admin()
+        dept = create_department(name="Engineering", code="REVENG")
+        mgr = create_user(role=UserRole.EMPLOYEE, first_name="RevMgr")
+        emp = create_user(role=UserRole.EMPLOYEE, first_name="RevEmp")
+        create_membership(user=mgr, department=dept, is_manager=True)
+        create_membership(user=emp, department=dept, is_manager=False)
+
+        # Pin business_today to a guaranteed weekday (Monday in mid-month so Friday is same month)
+        fake_today = _next_weekday(date(2026, 11, 8), 0)
+        for mod_path in (
+            "core.services.dates.business_today",
+            "leave_request.services.dates.business_today",
+            "leave_request.services.requests.business_today",
+        ):
+            monkeypatch.setattr(mod_path, lambda: fake_today)
+
+        lt = create_leave_type(
+            name="Casual",
+            code="REVCAS",
+            is_paid=True,
+            tracks_balance=True,
+            monthly_allowance=Decimal("5.0"),
+        )
+        create_leave_balance(
+            user=emp,
+            leave_type=lt,
+            period_start=fake_today.replace(day=1),
+            allocated_days=Decimal("5.0"),
+        )
+
+        emp_client = auth_client(emp)
+        admin_client = auth_client(admin)
+        mgr_client = auth_client(mgr)
+
+        # 1. Pending request: can_revert=False, revert_deadline_at=None
+        r_same = emp_client.post(
+            "/api/v1/leave-requests",
+            {
+                "leave_type_id": str(lt.id),
+                "start_date": fake_today.isoformat(),
+                "end_date": fake_today.isoformat(),
+                "reason_category": "other",
+                "reason": "Same day urgent family errand",
+            },
+            format="json",
+        )
+        assert r_same.status_code == 201
+        r_same_data = r_same.json()
+        r_same_id = r_same_data["id"]
+        assert r_same_data["can_revert"] is False
+        assert r_same_data["revert_deadline_at"] is None
+
+        # Approve same-day leave
+        dec_same = admin_client.post(
+            f"/api/v1/leave-requests/{r_same_id}/decide",
+            {"decision": "approved"},
+            format="json",
+        )
+        assert dec_same.status_code == 201
+        decided_at = datetime.fromisoformat(dec_same.json()["decided_at"])
+        expected_deadline = decided_at + timedelta(hours=24)
+
+        # Requester & Admin see can_revert=True and revert_deadline_at = decided_at + 24h;
+        # non-admin Manager sees can_revert=False
+        emp_detail = emp_client.get(f"/api/v1/leave-requests/{r_same_id}").json()
+        assert emp_detail["can_revert"] is True
+        assert datetime.fromisoformat(emp_detail["revert_deadline_at"]) == expected_deadline
+
+        admin_detail = admin_client.get(f"/api/v1/leave-requests/{r_same_id}").json()
+        assert admin_detail["can_revert"] is True
+        assert datetime.fromisoformat(admin_detail["revert_deadline_at"]) == expected_deadline
+
+        mgr_detail = mgr_client.get(f"/api/v1/leave-requests/{r_same_id}").json()
+        assert mgr_detail["can_revert"] is False
+        assert datetime.fromisoformat(mgr_detail["revert_deadline_at"]) == expected_deadline
+
+        # Same-day leave IS revertible within 24h by requester
+        revert_same = emp_client.post(
+            f"/api/v1/leave-requests/{r_same_id}/cancel",
+            {"reason": "Plans changed same day"},
+            format="json",
+        )
+        assert revert_same.status_code == 200
+        assert revert_same.json()["status"] == LeaveRequestStatus.CANCELLED
+        assert revert_same.json()["can_revert"] is False
+        assert revert_same.json()["revert_deadline_at"] is None
+        assert LeaveBalance.objects.get(
+            user=emp, leave_type=lt, period_start=fake_today.replace(day=1)
+        ).used_days == Decimal("0.0")
+
+        # 2. Same-day leave after 24h window -> can_revert=False, POST /cancel -> 409
+        r_expired = emp_client.post(
+            "/api/v1/leave-requests",
+            {
+                "leave_type_id": str(lt.id),
+                "start_date": fake_today.isoformat(),
+                "end_date": fake_today.isoformat(),
+                "reason_category": "other",
+                "reason": "Same day leave window expiry test",
+            },
+            format="json",
+        )
+        assert r_expired.status_code == 201
+        r_expired_id = r_expired.json()["id"]
+        dec_expired = admin_client.post(
+            f"/api/v1/leave-requests/{r_expired_id}/decide",
+            {"decision": "approved"},
+            format="json",
+        )
+        assert dec_expired.status_code == 201
+        LeaveDecision.objects.filter(pk=dec_expired.json()["id"]).update(
+            decided_at=timezone.now() - timedelta(hours=25)
+        )
+        expired_detail = emp_client.get(f"/api/v1/leave-requests/{r_expired_id}").json()
+        assert expired_detail["can_revert"] is False
+        assert expired_detail["revert_deadline_at"] is not None
+
+        revert_expired = emp_client.post(
+            f"/api/v1/leave-requests/{r_expired_id}/cancel",
+            {"reason": "Too late"},
+            format="json",
+        )
+        assert revert_expired.status_code == 409
+        assert revert_expired.json()["error"]["code"] == "leave_revert_window_closed"
+
+        # 3. Past leave within 24h of approval -> can_revert=False, POST /cancel -> 409
+        past_day = fake_today - timedelta(days=3)
+        r_past = emp_client.post(
+            "/api/v1/leave-requests",
+            {
+                "leave_type_id": str(lt.id),
+                "start_date": past_day.isoformat(),
+                "end_date": past_day.isoformat(),
+                "reason_category": "other",
+                "reason": "Backdated leave for past check",
+            },
+            format="json",
+        )
+        assert r_past.status_code == 201
+        r_past_id = r_past.json()["id"]
+        assert admin_client.post(
+            f"/api/v1/leave-requests/{r_past_id}/decide",
+            {"decision": "approved"},
+            format="json",
+        ).status_code == 201
+        past_detail = emp_client.get(f"/api/v1/leave-requests/{r_past_id}").json()
+        assert past_detail["can_revert"] is False
+        revert_past = emp_client.post(f"/api/v1/leave-requests/{r_past_id}/cancel")
+        assert revert_past.status_code == 409
+        assert revert_past.json()["error"]["code"] == "leave_request_cannot_cancel"
+
+        # 4. Admin reverts someone's approved leave -> requester AND peer admin are notified, acting admin is NOT, reason not leaked
+        tue = fake_today + timedelta(days=1)
+        r_admin_rev = emp_client.post(
+            "/api/v1/leave-requests",
+            {
+                "leave_type_id": str(lt.id),
+                "start_date": tue.isoformat(),
+                "end_date": tue.isoformat(),
+                "reason_category": "other",
+                "reason": "Future leave for admin revert check",
+            },
+            format="json",
+        )
+        assert r_admin_rev.status_code == 201
+        r_admin_rev_id = r_admin_rev.json()["id"]
+        assert admin_client.post(
+            f"/api/v1/leave-requests/{r_admin_rev_id}/decide",
+            {"decision": "approved"},
+            format="json",
+        ).status_code == 201
+
+        secret_admin_note = "INTERNAL_ADMIN_REVERT_NOTE_XYZ"
+        admin_rev_resp = admin_client.post(
+            f"/api/v1/leave-requests/{r_admin_rev_id}/cancel",
+            {"reason": secret_admin_note},
+            format="json",
+        )
+        assert admin_rev_resp.status_code == 200
+        cancel_notifs = Notification.objects.filter(
+            type=NotificationType.LEAVE_CANCELLED,
+            related_object_type="leave_request",
+            related_object_id=r_admin_rev_id,
+        )
+        recipient_ids = set(cancel_notifs.values_list("recipient_id", flat=True))
+        assert recipient_ids == {emp.id, admin_two.id}
+        assert admin.id not in recipient_ids
+        for n in cancel_notifs:
+            assert secret_admin_note not in n.message

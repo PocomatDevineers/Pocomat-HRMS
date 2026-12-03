@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { usePolicy } from "@/hooks/usePolicy";
 import {
   formatAttendanceStatusLabel,
   formatFullDayReference,
@@ -9,7 +10,7 @@ import {
   shouldShowAttendanceStatus,
 } from "@/lib/attendanceRules";
 import { formatTimeInTimezone } from "@/lib/dates";
-import { POLICY } from "@/lib/policy";
+import { formatWorkingHoursLabel } from "@/lib/policy";
 import type { AttendanceDay } from "@/types/attendance";
 import type { DailyReport } from "@/types/dailyReport";
 import type { LeaveBalance } from "@/types/leave";
@@ -124,6 +125,7 @@ export default function EmployeeDashboardClient({
   recentReports,
   todayAttendance,
 }: Props) {
+  const { policy } = usePolicy();
   const p = user.profile;
   const dept = user.departments[0];
   const [now, setNow] = useState<Date | null>(null);
@@ -175,12 +177,14 @@ export default function EmployeeDashboardClient({
       : []),
   ];
 
-  const firstInText = formatTimeInTimezone(todayAttendance?.first_in);
-  const lastOutText = formatTimeInTimezone(todayAttendance?.last_out);
+  const firstInText = formatTimeInTimezone(todayAttendance?.first_in, policy.business_timezone);
+  const lastOutText = formatTimeInTimezone(todayAttendance?.last_out, policy.business_timezone);
   const workedText = todayAttendance?.worked_minutes
     ? formatWorkedMinutes(todayAttendance.worked_minutes)
     : "0h 0m";
-  const showTodayStatus = todayAttendance ? shouldShowAttendanceStatus(todayAttendance) : false;
+  const showTodayStatus = todayAttendance
+    ? shouldShowAttendanceStatus(todayAttendance)
+    : false;
   const attendanceLabel = !todayAttendance
     ? "Not Recorded"
     : showTodayStatus
@@ -213,7 +217,7 @@ export default function EmployeeDashboardClient({
     {
       label: "Worked Hours Today",
       value: workedText,
-      sub: `Full day: ${formatFullDayReference()} (${POLICY.workingHours.label})`,
+      sub: `Full day: ${formatFullDayReference(policy.attendance.full_day_minutes)} (${formatWorkingHoursLabel(policy)})`,
       icon: (
         <div className="w-11 h-11 rounded-xl bg-blue-50 flex items-center justify-center shrink-0">
           <svg className="w-5 h-5 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>

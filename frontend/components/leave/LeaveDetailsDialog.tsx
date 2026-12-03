@@ -13,11 +13,11 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { LeaveStatusBadge } from "@/components/leave/LeaveStatusBadge";
 import { LeaveTimeline } from "@/components/leave/LeaveTimeline";
-import { formatDate, formatRange } from "@/lib/dates";
+import { usePolicy } from "@/hooks/usePolicy";
+import { formatDate, formatDateTimeInTimezone, formatRange } from "@/lib/dates";
 import {
   canCancelHint,
   canDecideHint,
-  canRevertApprovedHint,
   formatReasonCategory,
   getCancelDisabledReason,
   getDecideDisabledReason,
@@ -48,12 +48,16 @@ export function LeaveDetailsDialog({
   onApprove,
   onReject,
 }: LeaveDetailsDialogProps) {
+  const { policy } = usePolicy();
   if (!request) return null;
 
   const canCancel = onCancel && canCancelHint(request, currentUser);
-  const canRevert = onCancel && canRevertApprovedHint(request, currentUser);
+  const canRevert = onCancel && request.status === "APPROVED" && Boolean(request.canRevert);
   const canDecide = (onApprove || onReject) && canDecideHint(request, currentUser);
-  const cancelReason = !canCancel && onCancel ? getCancelDisabledReason(request, currentUser) : "";
+  const cancelReason =
+    !canCancel && onCancel
+      ? getCancelDisabledReason(request, currentUser, policy.leave.revert_window_hours)
+      : "";
   const decideReason = !canDecide && (onApprove || onReject) ? getDecideDisabledReason(request, currentUser) : "";
 
   return (
@@ -120,6 +124,13 @@ export function LeaveDetailsDialog({
           <div className="text-sm text-muted-foreground">
             Applied on {formatDate(request.createdAt, "MMM d, yyyy 'at' h:mm a")}
           </div>
+
+          {canRevert && request.revertDeadlineAt && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+              Approved leave can be reverted until{" "}
+              {formatDateTimeInTimezone(request.revertDeadlineAt, policy.business_timezone)}.
+            </div>
+          )}
 
           <Separator />
 

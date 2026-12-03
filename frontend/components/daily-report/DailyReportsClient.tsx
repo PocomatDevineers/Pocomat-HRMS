@@ -24,9 +24,10 @@ import {
 import { DailyReportTable } from "@/components/daily-report/DailyReportTable";
 import { ReportReviewDialog } from "@/components/daily-report/ReportReviewDialog";
 import { useDailyReports, useReportProjects, useReportTasks, type ReportListKind } from "@/hooks/useDailyReports";
+import { usePolicy } from "@/hooks/usePolicy";
 import { isMockMode } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/errorHelpers";
-import { POLICY } from "@/lib/policy";
+import { CLIENT_POLICY } from "@/lib/policy";
 import { dailyReportService } from "@/services/dailyReportService";
 import { notificationService } from "@/services/notificationService";
 import type {
@@ -47,6 +48,7 @@ const defaultFilters: ReportListParams = { page: 1, pageSize: 20 };
 
 /** Shared report workspace used by both the employee and admin pages. */
 export function DailyReportsClient({ variant, currentUser }: Props) {
+  const { policy } = usePolicy();
   const isEmployee = variant === "employee";
   const kind: ReportListKind = isEmployee ? "mine" : "team";
 
@@ -198,7 +200,7 @@ export function DailyReportsClient({ variant, currentUser }: Props) {
         title={isEmployee ? "Daily Reports" : "Team Daily Reports"}
         description={
           isEmployee
-            ? `Submit before ${POLICY.dailyReport.deadlineLabel} each working day. Reports remain editable on the report date and for ${POLICY.dailyReport.editCutoffDays} day after.`
+            ? `Submit before ${CLIENT_POLICY.dailyReport.deadlineLabel} each working day. Reports remain editable on the report date and for ${policy.daily_reports.edit_cutoff_days} ${policy.daily_reports.edit_cutoff_days === 1 ? "day" : "days"} after.`
             : "Review submitted work, give feedback and keep the whole team aligned."
         }
         actions={

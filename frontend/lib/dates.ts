@@ -1,5 +1,5 @@
 import { format, parseISO as dateFnsParseISO } from "date-fns";
-import { POLICY } from "@/lib/policy";
+import { DEFAULT_POLICY } from "@/lib/policy";
 
 /**
  * Parse a yyyy-MM-dd string to a Date object.
@@ -91,7 +91,7 @@ function getDatePartsInTimezone(
 
 /** Current YYYY-MM-DD date in the configured business timezone. */
 export function getBusinessTodayIso(
-  timeZone: string = POLICY.businessTimezone,
+  timeZone: string = DEFAULT_POLICY.business_timezone,
   now: Date = new Date(),
 ): string {
   const { year, month, day } = getDatePartsInTimezone(now, timeZone);
@@ -100,7 +100,7 @@ export function getBusinessTodayIso(
 
 /** Current YYYY-MM month in the configured business timezone. */
 export function getBusinessMonthIso(
-  timeZone: string = POLICY.businessTimezone,
+  timeZone: string = DEFAULT_POLICY.business_timezone,
   now: Date = new Date(),
 ): string {
   const { year, month } = getDatePartsInTimezone(now, timeZone);
@@ -110,7 +110,7 @@ export function getBusinessMonthIso(
 /** Format an ISO datetime string in the configured business timezone (or "—" when absent). */
 export function formatTimeInTimezone(
   iso: string | null | undefined,
-  timeZone: string = POLICY.businessTimezone,
+  timeZone: string = DEFAULT_POLICY.business_timezone,
 ): string {
   if (!iso) return "—";
   const parsed = new Date(iso);
@@ -122,10 +122,32 @@ export function formatTimeInTimezone(
   }).format(parsed);
 }
 
+/** Format an ISO datetime string with date and time in the configured business timezone. */
+export function formatDateTimeInTimezone(
+  iso: string | null | undefined,
+  timeZone: string = DEFAULT_POLICY.business_timezone,
+): string {
+  if (!iso) return "—";
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return "—";
+  const datePart = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(parsed);
+  const timePart = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(parsed);
+  return `${datePart} at ${timePart}`;
+}
+
 /** Convert an ISO datetime string to an HH:mm 24-hour string in the business timezone for <input type="time">. */
 export function toTimeInputValueInTimezone(
   iso: string | null | undefined,
-  timeZone: string = POLICY.businessTimezone,
+  timeZone: string = DEFAULT_POLICY.business_timezone,
 ): string {
   if (!iso) return "";
   const parsed = new Date(iso);
@@ -134,12 +156,34 @@ export function toTimeInputValueInTimezone(
   return `${hour}:${minute}`;
 }
 
-/** Combine a YYYY-MM-DD date and HH:mm time into an ISO datetime string in the business timezone offset. */
+/** Resolve numeric UTC offset (e.g. "+05:45") for an IANA timezone name. */
+export function getTimezoneOffsetString(
+  timeZone: string = DEFAULT_POLICY.business_timezone,
+  refDate: Date = new Date(),
+): string {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      timeZoneName: "longOffset",
+    }).formatToParts(refDate);
+    const tzName = parts.find((p) => p.type === "timeZoneName")?.value ?? "";
+    if (tzName === "GMT" || tzName === "UTC") return "+00:00";
+    const match = tzName.match(/([+-]\d{2}:\d{2})/);
+    if (match) return match[1];
+  } catch {
+    /* fallback below */
+  }
+  return "+05:45";
+}
+
+/** Combine a YYYY-MM-DD date and HH:mm time into an ISO datetime string in the business timezone. */
 export function toBusinessDateTimeIso(
   dateIso: string,
   timeHHmm: string,
-  offset: string = POLICY.businessTimezoneOffset,
+  timeZone: string = DEFAULT_POLICY.business_timezone,
 ): string {
+  const ref = dateIso ? new Date(`${dateIso}T12:00:00Z`) : new Date();
+  const offset = getTimezoneOffsetString(timeZone, Number.isNaN(ref.getTime()) ? new Date() : ref);
   return `${dateIso}T${timeHHmm}:00${offset}`;
 }
 

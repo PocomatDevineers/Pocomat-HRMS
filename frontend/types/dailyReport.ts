@@ -48,6 +48,8 @@ export interface DailyReport {
   submittedAt: string | null;
   reviewStatus: ReviewStatus | null;
   reviewMandatory: boolean;
+  isEditable: boolean;
+  editDeadlineAt: string;
   latestReview: ReportReview | null;
   reviews: ReportReview[];
   createdAt: string;

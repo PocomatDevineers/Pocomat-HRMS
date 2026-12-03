@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { usePolicy } from "@/hooks/usePolicy";
 import {
   ATTENDANCE_DISPLAY_STATUSES,
   formatAttendanceStatusLabel,
@@ -22,14 +23,16 @@ import {
 } from "@/lib/attendanceRules";
 import { formatTimeInTimezone, getBusinessTodayIso, parseISO } from "@/lib/dates";
 import { getErrorMessage } from "@/lib/errorHelpers";
-import { POLICY } from "@/lib/policy";
+import { formatDayListLabel, formatWorkingHoursLabel } from "@/lib/policy";
 import { attendanceService } from "@/services/attendanceService";
 import type { AttendanceCorrection, AttendanceDay, AttendanceStatus } from "@/types/attendance";
 
 export default function EmployeeAttendancePage() {
+  const { policy, loading: policyLoading } = usePolicy();
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [fullDayFilter, setFullDayFilter] = useState<"all" | "true" | "false">("all");
   const [page, setPage] = useState(1);
 
   const [days, setDays] = useState<AttendanceDay[]>([]);
@@ -39,10 +42,10 @@ export default function EmployeeAttendancePage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const todayDate = parseISO(getBusinessTodayIso());
-    setDateFrom(format(startOfMonth(todayDate), "yyyy-MM-dd"));
-    setDateTo(format(endOfMonth(todayDate), "yyyy-MM-dd"));
-  }, []);
+    const todayDate = parseISO(getBusinessTodayIso(policy.business_timezone));
+    setDateFrom((prev) => prev || format(startOfMonth(todayDate), "yyyy-MM-dd"));
+    setDateTo((prev) => prev || format(endOfMonth(todayDate), "yyyy-MM-dd"));
+  }, [policy.business_timezone]);
 
   const load = useCallback(async () => {
     if (!dateFrom || !dateTo) return;
@@ -54,6 +57,7 @@ export default function EmployeeAttendancePage() {
           date_from: dateFrom,
           date_to: dateTo,
           status: statusFilter !== "all" ? (statusFilter as AttendanceStatus) : undefined,
+          is_full_day: fullDayFilter === "all" ? undefined : fullDayFilter === "true",
           page,
           page_size: 20,
         }),
@@ -67,7 +71,7 @@ export default function EmployeeAttendancePage() {
     } finally {
       setLoading(false);
     }
-  }, [dateFrom, dateTo, statusFilter, page]);
+  }, [dateFrom, dateTo, statusFilter, fullDayFilter, page]);
 
   useEffect(() => {
     load();
@@ -82,11 +86,15 @@ export default function EmployeeAttendancePage() {
     <div className="space-y-6">
       <PageHeader
         title="My Attendance"
-        description={`View your daily biometric attendance logs, hours worked, and corrections · Working hours: ${POLICY.workingHours.label} (${POLICY.workingDays.label})`}
+        description={
+          policyLoading
+            ? "View your daily biometric attendance logs, hours worked, and corrections · Loading policy..."
+            : `View your daily biometric attendance logs, hours worked, and corrections · Working hours: ${formatWorkingHoursLabel(policy)} (${formatDayListLabel(policy.working_days)})`
+        }
       />
 
       <Card className="p-4">
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-1.5">
             <Label htmlFor="att-from">From</Label>
             <Input
@@ -130,6 +138,22 @@ export default function EmployeeAttendancePage() {
               ))}
             </select>
           </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="att-fullday">Full Day</Label>
+            <select
+              id="att-fullday"
+              value={fullDayFilter}
+              onChange={(e) => {
+                setFullDayFilter(e.target.value as "all" | "true" | "false");
+                setPage(1);
+              }}
+              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="all">All Days</option>
+              <option value="true">Full Day Only</option>
+              <option value="false">Under Full Day</option>
+            </select>
+          </div>
         </div>
       </Card>
 
@@ -150,7 +174,7 @@ export default function EmployeeAttendancePage() {
           <p className="text-xs text-muted-foreground">Total Worked (page)</p>
           <p className="mt-1 text-2xl font-bold">{formatWorkedMinutes(totalMinutes)}</p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
-            Full day: {formatFullDayReference()}
+            Full day: {formatFullDayReference(policy.attendance.full_day_minutes)}
           </p>
         </Card>
       </div>
@@ -207,10 +231,10 @@ export default function EmployeeAttendancePage() {
                           )}
                         </td>
                         <td className="px-4 py-3 font-mono text-xs">
-                          {formatTimeInTimezone(day.first_in)}
+                          {formatTimeInTimezone(day.first_in, policy.business_timezone)}
                         </td>
                         <td className="px-4 py-3 font-mono text-xs">
-                          {formatTimeInTimezone(day.last_out)}
+                          {formatTimeInTimezone(day.last_out, policy.business_timezone)}
                         </td>
                         <td className="px-4 py-3">{formatWorkedMinutes(day.worked_minutes)}</td>
                         <td className="px-4 py-3 text-xs text-muted-foreground">
@@ -244,8 +268,12 @@ export default function EmployeeAttendancePage() {
                 ? formatAttendanceStatusLabel(c.status_override)
                 : null;
               const timeParts = [
-                c.corrected_first_in ? `In ${formatTimeInTimezone(c.corrected_first_in)}` : null,
-                c.corrected_last_out ? `Out ${formatTimeInTimezone(c.corrected_last_out)}` : null,
+                c.corrected_first_in
+                  ? `In ${formatTimeInTimezone(c.corrected_first_in, policy.business_timezone)}`
+                  : null,
+                c.corrected_last_out
+                  ? `Out ${formatTimeInTimezone(c.corrected_last_out, policy.business_timezone)}`
+                  : null,
               ].filter(Boolean);
               return (
                 <div

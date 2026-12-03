@@ -30,8 +30,10 @@ from leave_request.services.documents import (
     upload_leave_document,
 )
 from leave_request.services.requests import (
+    can_revert_leave_request,
     cancel_leave_request,
     decide_leave_request,
+    get_leave_revert_deadline,
     submit_leave_request,
 )
 from leave_request.services.scope import (
@@ -59,6 +61,7 @@ __all__ = [
     "calculate_working_days",
     "can_access_leave_documents",
     "can_decide_leave_request",
+    "can_revert_leave_request",
     "cancel_leave_request",
     "create_holiday",
     "create_leave_balance",
@@ -73,6 +76,7 @@ __all__ = [
     "get_balance_pending_days",
     "get_leave_approvers",
     "get_leave_document_for_download",
+    "get_leave_revert_deadline",
     "get_pending_days",
     "get_proof_required_categories",
     "get_team_leave_requests_queryset",

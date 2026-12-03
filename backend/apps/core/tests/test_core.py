@@ -187,3 +187,118 @@ class TestCoreEndpoints:
         assert patch_resp.status_code == 200
         assert patch_resp.json()["general"]["companyName"] == "Pocomat Updated"
         assert admin_client.get("/api/v1/settings").json()["general"]["companyName"] == "Pocomat Updated"
+
+
+@pytest.mark.django_db
+class TestPolicyEndpoint:
+    def test_policy_endpoint_access_values_and_no_secrets(self, api_client, auth_client):
+        from django.conf import settings as django_settings
+        from django.test import override_settings
+
+        from accounts.models import UserRole
+        from leave_request.services import setup_company_leave_types
+        from tests.factories import create_department, create_membership, create_user
+
+        # Unauthenticated request gets 401
+        assert api_client.get("/api/v1/policy").status_code == 401
+
+        setup_company_leave_types()
+
+        admin = create_admin()
+        dept = create_department(name="PolicyEng", code="POLENG")
+        mgr = create_user(role=UserRole.EMPLOYEE)
+        emp = create_user(role=UserRole.EMPLOYEE)
+        intern = create_user(role=UserRole.INTERN)
+        student = create_user(role=UserRole.STUDENT)
+        create_membership(user=mgr, department=dept, is_manager=True)
+        create_membership(user=emp, department=dept, is_manager=False)
+
+        for actor in (emp, intern, student, mgr, admin):
+            resp = auth_client(actor).get("/api/v1/policy")
+            assert resp.status_code == 200
+            data = resp.json()
+            assert data["business_timezone"] == django_settings.BUSINESS_TIMEZONE
+            assert data["working_days"] == ["monday", "tuesday", "wednesday", "thursday", "friday"]
+            assert data["working_day_numbers"] == [0, 1, 2, 3, 4]
+            assert data["weekly_off_days"] == ["saturday", "sunday"]
+            assert data["weekly_off_day_numbers"] == list(django_settings.LEAVE_WEEKLY_OFF_DAYS)
+
+            att = data["attendance"]
+            assert att["work_start_time"] == django_settings.ATTENDANCE_WORK_START_TIME
+            assert att["work_end_time"] == django_settings.ATTENDANCE_WORK_END_TIME
+            assert att["full_day_minutes"] == django_settings.ATTENDANCE_FULL_DAY_MINUTES
+            assert att["correction_window_days"] == django_settings.ATTENDANCE_CORRECTION_WINDOW_DAYS
+            assert att["tracked_roles"] == list(django_settings.ATTENDANCE_TRACKED_ROLES)
+
+            leave = data["leave"]
+            assert leave["revert_window_hours"] == django_settings.LEAVE_REVERT_WINDOW_HOURS
+            assert leave["reason_min_length"] == django_settings.LEAVE_REASON_MIN_LENGTH
+            assert leave["proof_required_categories"] == list(
+                django_settings.LEAVE_PROOF_REQUIRED_CATEGORIES
+            )
+            assert leave["travel_proof_window_days"] == django_settings.LEAVE_TRAVEL_PROOF_WINDOW_DAYS
+            assert leave["casual_carry_over"] == {"carries_over": True, "max_days": "1.0"}
+            by_code = {item["code"]: item for item in leave["monthly_allowance_by_type"]}
+            assert by_code["CAS"]["monthly_allowance"] == "1.0"
+            assert by_code["CAS"]["carries_over"] is True
+            assert by_code["CAS"]["carry_over_max_days"] == "1.0"
+            assert by_code["PER"]["monthly_allowance"] == "1.0"
+            assert by_code["PER"]["carries_over"] is False
+            assert by_code["PRD"]["monthly_allowance"] == "1.0"
+            assert by_code["PRD"]["carries_over"] is False
+
+            reports_pol = data["daily_reports"]
+            assert reports_pol["edit_cutoff_days"] == django_settings.REPORT_EDIT_CUTOFF_DAYS
+            assert reports_pol["backfill_window_days"] == django_settings.REPORT_BACKFILL_WINDOW_DAYS
+
+            # Never return secrets, credentials, or internal URLs
+            raw_text = str(data).lower()
+            for forbidden in (
+                "secret_key",
+                "password",
+                "postgres",
+                "redis",
+                "broker",
+                "http://",
+                "https://",
+                "private_media",
+            ):
+                assert forbidden not in raw_text
+
+        # Values come dynamically from Django settings
+        with override_settings(
+            ATTENDANCE_WORK_START_TIME="09:30",
+            ATTENDANCE_WORK_END_TIME="16:30",
+            ATTENDANCE_FULL_DAY_MINUTES=360,
+            ATTENDANCE_CORRECTION_WINDOW_DAYS=5,
+            LEAVE_REVERT_WINDOW_HOURS=48,
+            LEAVE_REASON_MIN_LENGTH=15,
+            LEAVE_TRAVEL_PROOF_WINDOW_DAYS=2,
+            REPORT_EDIT_CUTOFF_DAYS=2,
+            REPORT_BACKFILL_WINDOW_DAYS=3,
+        ):
+            overridden = auth_client(emp).get("/api/v1/policy").json()
+            assert overridden["attendance"]["work_start_time"] == "09:30"
+            assert overridden["attendance"]["work_end_time"] == "16:30"
+            assert overridden["attendance"]["full_day_minutes"] == 360
+            assert overridden["attendance"]["correction_window_days"] == 5
+            assert overridden["leave"]["revert_window_hours"] == 48
+            assert overridden["leave"]["reason_min_length"] == 15
+            assert overridden["leave"]["travel_proof_window_days"] == 2
+            assert overridden["daily_reports"]["edit_cutoff_days"] == 2
+            assert overridden["daily_reports"]["backfill_window_days"] == 3
+
+        # OpenAPI schema includes /api/v1/policy
+        schema = api_client.get("/api/schema/?format=json").json()["paths"]
+        assert "/api/v1/policy" in schema
+        assert "get" in schema["/api/v1/policy"]
+
+    def test_settings_patch_openapi_documents_unused_policy_setting(self, api_client):
+        from core.api.views import SystemSettingsView
+
+        patch_doc = (SystemSettingsView.patch.__doc__ or "").lower()
+        assert "not yet used by" in patch_doc
+
+        schema = api_client.get("/api/schema/?format=json").json()["paths"]
+        patch_desc = schema["/api/v1/settings"]["patch"].get("description", "").lower()
+        assert "not yet used by" in patch_desc

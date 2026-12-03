@@ -16,17 +16,16 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useLeaveRequest } from "@/hooks/useLeaveRequest";
+import { notifyLeaveBalanceChanged, useMyBalance } from "@/hooks/useMyBalance";
+import { usePolicy } from "@/hooks/usePolicy";
 import { getCurrentUser } from "@/lib/auth";
-import { formatDate } from "@/lib/dates";
+import { formatDate, formatDateTimeInTimezone } from "@/lib/dates";
 import { getErrorMessage } from "@/lib/errorHelpers";
 import {
   canCancelHint,
-  canRevertApprovedHint,
   formatReasonCategory,
   getCancelDisabledReason,
-  getRevertDeadline,
 } from "@/lib/leaveRules";
-import { POLICY } from "@/lib/policy";
 import { leaveService } from "@/services/leaveService";
 
 interface LeaveDetailPageProps {
@@ -48,8 +47,19 @@ function LeaveDetailContent({ params }: LeaveDetailPageProps) {
   const router = useRouter();
   const { id } = use(params);
   const currentUser = useCurrentUser() ?? getCurrentUser();
+  const { policy } = usePolicy();
 
   const { data: request, loading, error, reload } = useLeaveRequest(id);
+  const balanceMonth = request?.allocations?.[0]?.month;
+  const shouldLoadBalance = Boolean(
+    request &&
+      request.requester.id === currentUser.id &&
+      request.leaveType.tracksBalance,
+  );
+  const { data: balances, reload: reloadBalances } = useMyBalance(
+    balanceMonth,
+    !shouldLoadBalance,
+  );
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const backButton = (
@@ -87,9 +97,14 @@ function LeaveDetailContent({ params }: LeaveDetailPageProps) {
   }
 
   const canCancel = canCancelHint(request, currentUser);
-  const isRevert = canRevertApprovedHint(request, currentUser);
-  const revertDeadline = getRevertDeadline(request);
-  const cancelDisabledReason = !canCancel ? getCancelDisabledReason(request, currentUser) : "";
+  const isRevert = request.status === "APPROVED" && Boolean(request.canRevert);
+  const revertDeadline = request.revertDeadlineAt;
+  const cancelDisabledReason = !canCancel
+    ? getCancelDisabledReason(request, currentUser, policy.leave.revert_window_hours)
+    : "";
+  const matchingBalance = balances?.find(
+    (b) => b.leaveType.id === request.leaveType.id,
+  );
 
   const handleConfirmAction = async () => {
     try {
@@ -97,6 +112,11 @@ function LeaveDetailContent({ params }: LeaveDetailPageProps) {
       toast.success(isRevert ? "Approved leave reverted" : "Leave request cancelled");
       setConfirmOpen(false);
       reload();
+      if (shouldLoadBalance) {
+        reloadBalances();
+      }
+      notifyLeaveBalanceChanged();
+      router.refresh();
     } catch (err) {
       if (
         typeof err === "object" &&
@@ -223,9 +243,8 @@ function LeaveDetailContent({ params }: LeaveDetailPageProps) {
                 <>
                   {isRevert && revertDeadline ? (
                     <p className="text-xs text-muted-foreground">
-                      Approved leave can be reverted within {POLICY.leave.revertWindowHours}{" "}
-                      hours of approval (until{" "}
-                      {formatDate(revertDeadline, "MMM d, yyyy 'at' h:mm a")}).
+                      Approved leave can be reverted until{" "}
+                      {formatDateTimeInTimezone(revertDeadline, policy.business_timezone)}.
                     </p>
                   ) : null}
                   <Button
@@ -246,13 +265,42 @@ function LeaveDetailContent({ params }: LeaveDetailPageProps) {
                     )}
                   </Button>
                 </>
-              ) : (
+              ) : null}
+              {!canCancel ? (
                 <p className="rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground" role="status">
                   {cancelDisabledReason || "No actions available for this request."}
                 </p>
-              )}
+              ) : null}
             </CardContent>
           </Card>
+
+          {matchingBalance ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">
+                  {request.leaveType.name} Balance ({matchingBalance.month})
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="grid grid-cols-3 gap-2 text-center text-xs">
+                <div>
+                  <div className="text-muted-foreground">Used</div>
+                  <div className="mt-1 text-sm font-semibold">{matchingBalance.usedDays}</div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground">Pending</div>
+                  <div className="mt-1 text-sm font-semibold text-amber-600 dark:text-amber-400">
+                    {matchingBalance.pendingDays}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground">Remaining</div>
+                  <div className="mt-1 text-sm font-semibold text-primary">
+                    {matchingBalance.remainingDays}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ) : null}
         </div>
       </div>
 

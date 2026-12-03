@@ -23,13 +23,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { usePolicy } from "@/hooks/usePolicy";
 import {
   canEditDailyReport,
   canSubmitDailyReport,
   getReportLockReason,
 } from "@/lib/dailyReportRules";
-import { formatDate } from "@/lib/dates";
-import { POLICY } from "@/lib/policy";
+import { formatDate, formatDateTimeInTimezone } from "@/lib/dates";
 import type { DailyReport } from "@/types/dailyReport";
 import { ReportStatusBadge, ReviewStatusBadge } from "@/components/daily-report/ReportStatusBadges";
 
@@ -67,8 +67,10 @@ export function DailyReportDetailDialog({
   onSubmit,
   onReview,
 }: Props) {
+  const { policy } = usePolicy();
   if (!report) return null;
 
+  const cutoffDays = policy.daily_reports.edit_cutoff_days;
   const canEdit = Boolean(onEdit) && canEditDailyReport(report);
   const canSubmit = Boolean(onSubmit) && canSubmitDailyReport(report);
   const lockReason = onEdit ? getReportLockReason(report) : null;
@@ -103,13 +105,23 @@ export function DailyReportDetailDialog({
             )}
           </div>
 
-          {lockReason && (
+          {lockReason ? (
             <div className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
               {report.reviewStatus === "approved"
                 ? "This report has been approved and is read-only."
-                : `Reports are editable on the report date and for ${POLICY.dailyReport.editCutoffDays} day after, and are read-only afterward.`}
+                : report.editDeadlineAt
+                  ? `Edit window closed on ${formatDateTimeInTimezone(report.editDeadlineAt, policy.business_timezone)}.`
+                  : `Reports are editable on the report date and for ${cutoffDays} ${cutoffDays === 1 ? "day" : "days"} after, and are read-only afterward.`}
             </div>
-          )}
+          ) : onEdit && report.isEditable && report.editDeadlineAt ? (
+            <div className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+              Editable until{" "}
+              <span className="font-medium text-foreground">
+                {formatDateTimeInTimezone(report.editDeadlineAt, policy.business_timezone)}
+              </span>
+              .
+            </div>
+          ) : null}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <MetaRow icon={<CalendarDays className="h-4 w-4" />} label="Report date">

@@ -75,6 +75,8 @@ const makeRequest = (
   reason,
   proofRequired: false,
   hasProof: false,
+  canRevert: false,
+  revertDeadlineAt: null,
   status,
   daysCount,
   leaveYear: Number(startDate.slice(0, 4)),
@@ -181,8 +183,12 @@ function update(id: string, changes: Partial<LeaveRequest>): LeaveRequest {
 
 function decide(id: string, status: "APPROVED" | "REJECTED", comment: string) {
   const decidedAt = new Date().toISOString();
+  const revertDeadlineAt =
+    status === "APPROVED" ? new Date(Date.now() + 24 * 3600 * 1000).toISOString() : null;
   return update(id, {
     status,
+    canRevert: status === "APPROVED",
+    revertDeadlineAt,
     latestRemarks: comment || undefined,
     decisions: [
       { id: `dec-${Date.now()}`, decider: ME, decision: status, comment, decidedAt },
@@ -233,7 +239,7 @@ export const mockLeaveApi = {
   },
   async cancelRequest(id: string) {
     await delay();
-    return update(id, { status: "CANCELLED" });
+    return update(id, { status: "CANCELLED", canRevert: false, revertDeadlineAt: null });
   },
   async approve(id: string, comment = "") {
     await delay();

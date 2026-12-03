@@ -243,8 +243,8 @@ class LeaveRequestCancelView(APIView):
         summary="Cancel or revert a leave request",
         description=(
             "Allows the requester to cancel a `pending` request at any time, or allows the requester or an Admin "
-            "to revert an `approved` request within `LEAVE_REVERT_WINDOW_HOURS` (default 24h) whose `start_date` "
-            "is still in the future (`business_today()`). Restores `used_days` from each frozen `LeaveRequestAllocation` "
+            "to revert an `approved` request within `LEAVE_REVERT_WINDOW_HOURS` (default 24h) when `start_date` "
+            "is today or in the future (`>= business_today()`). Restores `used_days` from each frozen `LeaveRequestAllocation` "
             "and recomputes attendance when reverting approved leave."
         ),
         request=LeaveRequestCancelRequestSerializer,

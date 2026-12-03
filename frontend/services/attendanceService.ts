@@ -24,6 +24,7 @@ export const attendanceService = {
     date_to?: string;
     status?: AttendanceStatus;
     is_corrected?: boolean;
+    is_full_day?: boolean;
     page?: number;
     page_size?: number;
   }): Promise<Paginated<AttendanceDay>> {
@@ -38,6 +39,7 @@ export const attendanceService = {
     user_id?: string;
     status?: AttendanceStatus;
     is_corrected?: boolean;
+    is_full_day?: boolean;
     page?: number;
     page_size?: number;
   }): Promise<Paginated<AttendanceDay>> {

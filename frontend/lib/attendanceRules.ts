@@ -1,5 +1,5 @@
 import { diffCalendarDays, getBusinessTodayIso, shiftIsoDate } from "@/lib/dates";
-import { POLICY } from "@/lib/policy";
+import { CLIENT_POLICY, DEFAULT_POLICY, formatFullDayDuration } from "@/lib/policy";
 import type { AttendanceDay, AttendanceStatus } from "@/types/attendance";
 import type { SessionUser } from "@/types/auth";
 
@@ -19,30 +19,21 @@ export const ATTENDANCE_DISPLAY_STATUSES: Record<
 };
 
 /**
- * Policy: No half-day attendance status for now; 5 worked hours counts as a full day.
- * If a day has under 5 worked hours, show NO status label — only total worked time.
+ * Use authoritative backend `is_full_day` to decide whether to show a present/late status badge.
  */
 export function shouldShowAttendanceStatus(day: AttendanceDay): boolean {
-  if (!POLICY.attendance.enableHalfDayStatus && day.status === "half_day") {
+  if (!CLIENT_POLICY.attendance.enableHalfDayStatus && day.status === "half_day") {
     return false;
   }
-  if (
-    (day.status === "present" || day.status === "late") &&
-    day.worked_minutes < POLICY.workingHours.fullDayMinutes &&
-    (day.worked_minutes > 0 || !day.is_corrected)
-  ) {
+  if ((day.status === "present" || day.status === "late") && !day.is_full_day) {
     return false;
   }
   return true;
 }
 
-/** Whether an attendance day qualifies as a full present day under policy. */
+/** Whether an attendance day qualifies as a full present day using backend `is_full_day`. */
 export function isFullAttendanceDay(day: AttendanceDay): boolean {
-  return (
-    (day.status === "present" || day.status === "late") &&
-    (day.worked_minutes >= POLICY.workingHours.fullDayMinutes ||
-      (day.is_corrected && day.worked_minutes === 0))
-  );
+  return (day.status === "present" || day.status === "late") && Boolean(day.is_full_day);
 }
 
 /** Human-readable label for an attendance status (or "—" if hidden/disabled). */
@@ -50,7 +41,7 @@ export function formatAttendanceStatusLabel(
   status: AttendanceStatus | null | undefined,
 ): string {
   if (!status) return "—";
-  if (!POLICY.attendance.enableHalfDayStatus && status === "half_day") {
+  if (!CLIENT_POLICY.attendance.enableHalfDayStatus && status === "half_day") {
     return "—";
   }
   const meta = ATTENDANCE_DISPLAY_STATUSES[status as VisibleAttendanceStatus];
@@ -64,41 +55,46 @@ export function formatWorkedMinutes(minutes: number): string {
 }
 
 /** Format full-day threshold from policy (e.g. "5h 00m"). */
-export function formatFullDayReference(): string {
-  const hrs = Math.floor(POLICY.workingHours.fullDayMinutes / 60);
-  const mins = POLICY.workingHours.fullDayMinutes % 60;
-  return `${hrs}h ${String(mins).padStart(2, "0")}m`;
+export function formatFullDayReference(
+  fullDayMinutes: number = DEFAULT_POLICY.attendance.full_day_minutes,
+): string {
+  return formatFullDayDuration(fullDayMinutes);
 }
 
 /** Whether a date (YYYY-MM-DD) falls inside the Admin attendance correction window. */
 export function isWithinCorrectionWindow(
   dateIso: string,
   todayIso: string = getBusinessTodayIso(),
+  correctionWindowDays: number = DEFAULT_POLICY.attendance.correction_window_days,
 ): boolean {
   const age = diffCalendarDays(todayIso, dateIso);
-  return age >= 0 && age <= POLICY.attendance.correctionWindowDays;
+  return age >= 0 && age <= correctionWindowDays;
 }
 
 /** Inclusive [min, max] YYYY-MM-DD bounds for the correction window in business timezone. */
-export function getCorrectionWindowBounds(todayIso: string = getBusinessTodayIso()): {
+export function getCorrectionWindowBounds(
+  todayIso: string = getBusinessTodayIso(),
+  correctionWindowDays: number = DEFAULT_POLICY.attendance.correction_window_days,
+): {
   min: string;
   max: string;
 } {
   return {
-    min: shiftIsoDate(todayIso, -POLICY.attendance.correctionWindowDays),
+    min: shiftIsoDate(todayIso, -correctionWindowDays),
     max: todayIso,
   };
 }
 
-/** UI hint for showing the row-level "Correct" action (Admin only, non-self, within 3 days). */
+/** UI hint for showing the row-level "Correct" action (Admin only, non-self, within correction window). */
 export function canCorrectAttendanceDay(
   day: AttendanceDay,
   currentUser: SessionUser | null | undefined,
   todayIso: string = getBusinessTodayIso(),
+  correctionWindowDays: number = DEFAULT_POLICY.attendance.correction_window_days,
 ): boolean {
   return (
     currentUser?.role === "admin" &&
     day.user.id !== currentUser.id &&
-    isWithinCorrectionWindow(day.date, todayIso)
+    isWithinCorrectionWindow(day.date, todayIso, correctionWindowDays)
   );
 }

@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 
 from accounts.models import User
 from attendance.models import (
@@ -20,6 +20,29 @@ from attendance.services.scope import parse_hhmm
 from core.services import business_timezone, business_today
 from leave_request.models import Holiday, LeaveRequest, LeaveRequestStatus
 from organization.services import get_employment_window
+
+
+def get_full_day_minutes() -> int:
+    """Return configured full-day threshold in worked minutes (reads settings dynamically)."""
+    return int(getattr(settings, "ATTENDANCE_FULL_DAY_MINUTES", 300))
+
+
+def is_full_day_attendance(day: AttendanceDay) -> bool:
+    """Return True when `day.worked_minutes` meets or exceeds `ATTENDANCE_FULL_DAY_MINUTES`."""
+    return day.worked_minutes >= get_full_day_minutes()
+
+
+def full_day_present_queryset(queryset: QuerySet[AttendanceDay]) -> QuerySet[AttendanceDay]:
+    """Filter an AttendanceDay queryset to present/late days meeting the full-day threshold."""
+    return queryset.filter(
+        status__in=[AttendanceStatus.PRESENT, AttendanceStatus.LATE],
+        worked_minutes__gte=get_full_day_minutes(),
+    )
+
+
+def count_full_day_present(queryset: QuerySet[AttendanceDay]) -> int:
+    """Count full-day present/late AttendanceDay rows in `queryset`."""
+    return full_day_present_queryset(queryset).count()
 
 
 def _in_interval(day: date, start: date, end: date | None) -> bool:
@@ -111,7 +134,7 @@ def recompute_attendance(
         return {"created": 0, "updated": 0, "deleted": 0}
 
     tracked_roles = set(
-        getattr(settings, "ATTENDANCE_TRACKED_ROLES", ["employee", "intern", "student"])
+        getattr(settings, "ATTENDANCE_TRACKED_ROLES", ["admin", "employee", "intern", "student"])
     )
     weekly_off = set(getattr(settings, "LEAVE_WEEKLY_OFF_DAYS", [5, 6]))
     work_start = parse_hhmm(getattr(settings, "ATTENDANCE_WORK_START_TIME", "10:00"), time(10, 0))

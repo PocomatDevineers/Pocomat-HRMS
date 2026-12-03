@@ -251,6 +251,10 @@ SPECTACULAR_SETTINGS = {
     },
     "TAGS": [
         {
+            "name": "Core",
+            "description": "Active company policy, system settings, and audit logs.",
+        },
+        {
             "name": "Auth",
             "description": "Authentication, token refresh, logout, and password lifecycle.",
         },
@@ -414,10 +418,11 @@ ANALYTICS_REPORT_EXPECTED_ROLES = [
 # Attendance configuration (company defaults, all env-configurable)
 ATTENDANCE_TRACKED_ROLES = [
     role.strip()
-    for role in os.getenv("ATTENDANCE_TRACKED_ROLES", "employee,intern,student").split(",")
+    for role in os.getenv("ATTENDANCE_TRACKED_ROLES", "admin,employee,intern,student").split(",")
     if role.strip()
 ]
 ATTENDANCE_WORK_START_TIME = os.getenv("ATTENDANCE_WORK_START_TIME", "10:00")
+ATTENDANCE_WORK_END_TIME = os.getenv("ATTENDANCE_WORK_END_TIME", "15:00")
 ATTENDANCE_GRACE_MINUTES = int(os.getenv("ATTENDANCE_GRACE_MINUTES", "15"))
 ATTENDANCE_FULL_DAY_MINUTES = int(os.getenv("ATTENDANCE_FULL_DAY_MINUTES", "300"))
 ATTENDANCE_HALF_DAY_MINUTES = int(os.getenv("ATTENDANCE_HALF_DAY_MINUTES", "150"))

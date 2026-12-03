@@ -10,6 +10,8 @@ import {
   Link2,
   Loader2,
   Plus,
+
+  
   RefreshCw,
   Users,
 } from "lucide-react";
@@ -33,6 +35,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { usePolicy } from "@/hooks/usePolicy";
 import {
   ATTENDANCE_DISPLAY_STATUSES,
   canCorrectAttendanceDay,
@@ -49,7 +52,7 @@ import {
   toTimeInputValueInTimezone,
 } from "@/lib/dates";
 import { getErrorMessage } from "@/lib/errorHelpers";
-import { POLICY } from "@/lib/policy";
+import { formatDayListLabel, formatWorkingHoursLabel } from "@/lib/policy";
 import { attendanceService } from "@/services/attendanceService";
 import { departmentService } from "@/services/departmentService";
 import { userService } from "@/services/userService";
@@ -66,6 +69,7 @@ import type { User } from "@/types/user";
 
 export default function AdminAttendancePage() {
   const currentUser = useCurrentUser();
+  const { policy, loading: policyLoading } = usePolicy();
   const isAdmin = currentUser?.role === "admin";
 
   const [businessToday, setBusinessToday] = useState("");
@@ -74,6 +78,7 @@ export default function AdminAttendancePage() {
   const [deptId, setDeptId] = useState("");
   const [userId, setUserId] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [fullDayFilter, setFullDayFilter] = useState<"all" | "true" | "false">("all");
   const [page, setPage] = useState(1);
 
   const [teamDays, setTeamDays] = useState<AttendanceDay[]>([]);
@@ -120,17 +125,17 @@ export default function AdminAttendancePage() {
   const [mapSaving, setMapSaving] = useState(false);
 
   useEffect(() => {
-    const todayIso = getBusinessTodayIso();
+    const todayIso = getBusinessTodayIso(policy.business_timezone);
     const todayDate = parseISO(todayIso);
     const start = format(startOfMonth(todayDate), "yyyy-MM-dd");
     const end = format(endOfMonth(todayDate), "yyyy-MM-dd");
     setBusinessToday(todayIso);
-    setDateFrom(start);
-    setDateTo(end);
-    setRecompFrom(todayIso);
-    setRecompTo(todayIso);
-    setCorrDate(todayIso);
-  }, []);
+    setDateFrom((prev) => prev || start);
+    setDateTo((prev) => prev || end);
+    setRecompFrom((prev) => prev || todayIso);
+    setRecompTo((prev) => prev || todayIso);
+    setCorrDate((prev) => prev || todayIso);
+  }, [policy.business_timezone]);
 
   useEffect(() => {
     departmentService
@@ -155,6 +160,7 @@ export default function AdminAttendancePage() {
           department_id: deptId || undefined,
           user_id: userId || undefined,
           status: statusFilter !== "all" ? (statusFilter as AttendanceStatus) : undefined,
+          is_full_day: fullDayFilter === "all" ? undefined : fullDayFilter === "true",
           page,
           page_size: 20,
         }),
@@ -184,7 +190,7 @@ export default function AdminAttendancePage() {
     } finally {
       setLoading(false);
     }
-  }, [dateFrom, dateTo, deptId, userId, statusFilter, page, isAdmin]);
+  }, [dateFrom, dateTo, deptId, userId, statusFilter, fullDayFilter, page, isAdmin]);
 
   useEffect(() => {
     loadAttendance();
@@ -192,7 +198,7 @@ export default function AdminAttendancePage() {
 
   function openNewCorrection() {
     setCorrUserId("");
-    setCorrDate(businessToday || getBusinessTodayIso());
+    setCorrDate(businessToday || getBusinessTodayIso(policy.business_timezone));
     setCorrFirstIn("");
     setCorrLastOut("");
     setCorrStatus("");
@@ -213,8 +219,12 @@ export default function AdminAttendancePage() {
       await attendanceService.createCorrection({
         user_id: corrUserId,
         date: corrDate,
-        corrected_first_in: corrFirstIn ? toBusinessDateTimeIso(corrDate, corrFirstIn) : null,
-        corrected_last_out: corrLastOut ? toBusinessDateTimeIso(corrDate, corrLastOut) : null,
+        corrected_first_in: corrFirstIn
+          ? toBusinessDateTimeIso(corrDate, corrFirstIn, policy.business_timezone)
+          : null,
+        corrected_last_out: corrLastOut
+          ? toBusinessDateTimeIso(corrDate, corrLastOut, policy.business_timezone)
+          : null,
         status_override: corrStatus ? (corrStatus as AttendanceStatus) : null,
         reason: corrReason.trim(),
       });
@@ -302,7 +312,11 @@ export default function AdminAttendancePage() {
     <div className="space-y-6">
       <PageHeader
         title="Team Attendance"
-        description={`Monitor attendance records, corrections, and biometric device mappings · Working hours: ${POLICY.workingHours.label} (${POLICY.workingDays.label})`}
+        description={
+          policyLoading
+            ? "Monitor attendance records, corrections, and biometric device mappings · Loading policy..."
+            : `Monitor attendance records, corrections, and biometric device mappings · Working hours: ${formatWorkingHoursLabel(policy)} (${formatDayListLabel(policy.working_days)})`
+        }
         actions={
           isAdmin ? (
             <div className="flex flex-wrap gap-2">
@@ -320,7 +334,7 @@ export default function AdminAttendancePage() {
       />
 
       <Card className="p-4">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
           <div className="space-y-1">
             <Label htmlFor="t-from">From</Label>
             <Input
@@ -408,6 +422,22 @@ export default function AdminAttendancePage() {
               ))}
             </select>
           </div>
+          <div className="space-y-1">
+            <Label htmlFor="t-fullday">Full Day</Label>
+            <select
+              id="t-fullday"
+              value={fullDayFilter}
+              onChange={(e) => {
+                setFullDayFilter(e.target.value as "all" | "true" | "false");
+                setPage(1);
+              }}
+              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="all">All Days</option>
+              <option value="true">Full Day Only</option>
+              <option value="false">Under Full Day</option>
+            </select>
+          </div>
         </div>
       </Card>
 
@@ -461,7 +491,12 @@ export default function AdminAttendancePage() {
                         const name =
                           [day.user.first_name, day.user.last_name].filter(Boolean).join(" ") ||
                           day.user.email;
-                        const canCorrect = canCorrectAttendanceDay(day, currentUser, businessToday);
+                        const canCorrect = canCorrectAttendanceDay(
+                          day,
+                          currentUser,
+                          businessToday,
+                          policy.attendance.correction_window_days,
+                        );
                         return (
                           <tr key={day.id} className="hover:bg-muted/20">
                             <td className="px-4 py-3">
@@ -489,10 +524,10 @@ export default function AdminAttendancePage() {
                               </div>
                             </td>
                             <td className="px-4 py-3 font-mono text-xs">
-                              {formatTimeInTimezone(day.first_in)}
+                              {formatTimeInTimezone(day.first_in, policy.business_timezone)}
                             </td>
                             <td className="px-4 py-3 font-mono text-xs">
-                              {formatTimeInTimezone(day.last_out)}
+                              {formatTimeInTimezone(day.last_out, policy.business_timezone)}
                             </td>
                             <td className="px-4 py-3">{formatWorkedMinutes(day.worked_minutes)}</td>
                             {isAdmin ? (
@@ -504,8 +539,18 @@ export default function AdminAttendancePage() {
                                     onClick={() => {
                                       setCorrUserId(day.user.id);
                                       setCorrDate(day.date);
-                                      setCorrFirstIn(toTimeInputValueInTimezone(day.first_in));
-                                      setCorrLastOut(toTimeInputValueInTimezone(day.last_out));
+                                      setCorrFirstIn(
+                                        toTimeInputValueInTimezone(
+                                          day.first_in,
+                                          policy.business_timezone,
+                                        ),
+                                      );
+                                      setCorrLastOut(
+                                        toTimeInputValueInTimezone(
+                                          day.last_out,
+                                          policy.business_timezone,
+                                        ),
+                                      );
                                       setCorrStatus(showStatus ? day.status : "");
                                       setCorrReason("");
                                       setCorrError(null);
@@ -542,8 +587,12 @@ export default function AdminAttendancePage() {
                     ? formatAttendanceStatusLabel(c.status_override)
                     : null;
                   const timeParts = [
-                    c.corrected_first_in ? `In ${formatTimeInTimezone(c.corrected_first_in)}` : null,
-                    c.corrected_last_out ? `Out ${formatTimeInTimezone(c.corrected_last_out)}` : null,
+                    c.corrected_first_in
+                      ? `In ${formatTimeInTimezone(c.corrected_first_in, policy.business_timezone)}`
+                      : null,
+                    c.corrected_last_out
+                      ? `Out ${formatTimeInTimezone(c.corrected_last_out, policy.business_timezone)}`
+                      : null,
                   ].filter(Boolean);
                   return (
                     <div
@@ -746,9 +795,21 @@ export default function AdminAttendancePage() {
               />
               {businessToday ? (
                 <p className="text-xs text-muted-foreground">
-                  Corrections are allowed within {POLICY.attendance.correctionWindowDays} days (
-                  {getCorrectionWindowBounds(businessToday).min} to{" "}
-                  {getCorrectionWindowBounds(businessToday).max}).
+                  Corrections are allowed within {policy.attendance.correction_window_days} days (
+                  {
+                    getCorrectionWindowBounds(
+                      businessToday,
+                      policy.attendance.correction_window_days,
+                    ).min
+                  }{" "}
+                  to{" "}
+                  {
+                    getCorrectionWindowBounds(
+                      businessToday,
+                      policy.attendance.correction_window_days,
+                    ).max
+                  }
+                  ).
                 </p>
               ) : null}
             </div>

@@ -92,10 +92,15 @@ function makeReport(
       ? "pending"
       : null;
 
+  const reportDate = day(offset);
+  const deadline = new Date(`${reportDate}T23:59:59+05:45`);
+  deadline.setDate(deadline.getDate() + 1);
+  const isEditable = reviewStatus !== "approved" && offset <= 1;
+
   return {
     id,
     author,
-    reportDate: day(offset),
+    reportDate,
     content,
     project: project ? { id: project.id, name: project.name, status: project.status ?? "active" } : null,
     task: task ? { id: task.id, title: task.name, status: task.status ?? "active" } : null,
@@ -103,6 +108,8 @@ function makeReport(
     submittedAt: status === "submitted" ? at(offset, 10) : null,
     reviewStatus,
     reviewMandatory: true,
+    isEditable,
+    editDeadlineAt: deadline.toISOString(),
     latestReview: reviews[0] ?? null,
     reviews,
     createdAt: at(offset, 9),

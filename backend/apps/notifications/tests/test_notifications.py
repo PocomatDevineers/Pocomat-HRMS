@@ -62,7 +62,7 @@ class TestNotificationHooks:
 
         submitted_notifs = Notification.objects.filter(
             type=NotificationType.REPORT_SUBMITTED,
-            related_object_type="report",
+            related_object_type="daily_report",
             related_object_id=report.id,
         )
         assert submitted_notifs.count() == 2

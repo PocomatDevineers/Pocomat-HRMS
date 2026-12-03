@@ -5,10 +5,11 @@ import { Download, FileText, FileUp, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { usePolicy } from "@/hooks/usePolicy";
 import { isMockMode } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/errorHelpers";
 import { isWithinTravelProofWindow } from "@/lib/leaveRules";
-import { POLICY } from "@/lib/policy";
+import { CLIENT_POLICY } from "@/lib/policy";
 import { leaveService } from "@/services/leaveService";
 import type { SessionUser } from "@/types/auth";
 import type { LeaveDocument, LeaveRequest } from "@/types/leave";
@@ -26,11 +27,16 @@ function formatBytes(bytes: number): string {
 }
 
 export function LeaveDocumentsSection({ request, currentUser, onDocumentsChanged }: Props) {
+  const { policy } = usePolicy();
   const isRequester = request.requester.id === currentUser.id;
   const isAdmin = currentUser.role === "admin";
   const canViewDocuments = isRequester || isAdmin;
   const travelWindowClosed =
-    request.reasonCategory === "travel" && !isWithinTravelProofWindow(request);
+    request.reasonCategory === "travel" &&
+    !isWithinTravelProofWindow(request, {
+      businessTimezone: policy.business_timezone,
+      travelProofWindowDays: policy.leave.travel_proof_window_days,
+    });
   const canModifyDocuments = isRequester && request.status === "PENDING" && !travelWindowClosed;
 
   const [documents, setDocuments] = useState<LeaveDocument[]>([]);
@@ -108,7 +114,7 @@ export function LeaveDocumentsSection({ request, currentUser, onDocumentsChanged
               {uploading ? "Uploading..." : "Upload"}
               <input
                 type="file"
-                accept={POLICY.leave.acceptedDocumentExtensions}
+                accept={CLIENT_POLICY.leave.acceptedDocumentExtensions}
                 className="hidden"
                 disabled={uploading}
                 onChange={handleUpload}
@@ -120,7 +126,9 @@ export function LeaveDocumentsSection({ request, currentUser, onDocumentsChanged
       <CardContent className="space-y-3">
         {isRequester && request.status === "PENDING" && travelWindowClosed ? (
           <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
-            The same-day upload window for travel proof has closed.
+            {policy.leave.travel_proof_window_days === 0
+              ? "The same-day upload window for travel proof has closed."
+              : `The ${policy.leave.travel_proof_window_days}-day upload window for travel proof has closed.`}
           </p>
         ) : null}
         {!canViewDocuments ? (
