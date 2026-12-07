@@ -1,5 +1,7 @@
 "use client";
 
+import { AppFooter } from "@/components/layout/AppFooter";
+import { BrandContact, BrandLogo } from "@/components/layout/BrandBar";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -11,6 +13,8 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import type { NavItem } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import type { SessionUser } from "@/types/auth";
+import { NoticeTicker } from "@/components/notices/NoticeTicker";
+import { useActiveNotices } from "@/hooks/useActiveNotices";
 
 const ROLE_LABEL = {
   admin: "Administrator",
@@ -148,7 +152,15 @@ function SidebarContent({
       <div className="border-t border-sidebar-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <button
           type="button"
-          onClick={() => {}}
+          onClick={() => {
+            if (typeof window !== "undefined") {
+              // Clear any stored tokens or session data
+              localStorage.removeItem("pocomat_auth");
+              localStorage.removeItem("token");
+              // Redirect to home/login page
+              window.location.href = "/";
+            }
+          }}
           className={cn(ROW, IDLE, "w-full")}
         >
           <LogOut className="h-4 w-4" />
@@ -169,6 +181,7 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const { notices: activeNotices } = useActiveNotices();
 
   return (
     <div className="min-h-dvh bg-background">
@@ -176,12 +189,13 @@ export function AppShell({
         <SidebarContent items={items} user={user} />
       </aside>
 
-      <div className="lg:pl-64">
-        <header className="sticky top-0 z-10 flex h-14 items-center gap-3 bg-background/90 px-4 pt-[env(safe-area-inset-top)] backdrop-blur lg:px-6">
+      {/* Content column: flex so the footer stays at the bottom of short pages */}
+      <div className="flex min-h-dvh flex-col lg:pl-64">
+        <header className="sticky top-0 z-10 flex h-14 items-center gap-3 bg-primary px-4 pt-[env(safe-area-inset-top)] text-primary-foreground shadow-sm lg:px-6">
           <Button
             variant="ghost"
             size="icon"
-            className="size-11 lg:hidden"
+            className="size-11 text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground lg:hidden"
             aria-label="Open menu"
             onClick={() => setOpen(true)}
           >
@@ -195,17 +209,33 @@ export function AppShell({
             </SheetContent>
           </Sheet>
 
-          <Button variant="ghost" size="icon" className="ml-auto size-11" aria-label="Notifications">
-            <Bell className="h-5 w-5" />
-          </Button>
-        </header>
+          <BrandLogo />
 
-        <main className="w-full min-w-0 space-y-6 px-6 py-8 md:px-8 lg:px-10">
+          <div className="ml-auto flex items-center gap-1">
+            <BrandContact className="hidden md:flex" />
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-11 text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
+              aria-label="Notifications"
+            >
+              <Bell className="h-5 w-5" />
+            </Button>
+          </div>
+        </header>
+        <NoticeTicker notices={activeNotices} />
+        
+
+        {/* flex-1 pushes the footer down; your original spacing is kept */}
+        <main className="w-full min-w-0 flex-1 space-y-6 px-6 py-8 md:px-8 lg:px-10">
           {children}
         </main>
+
+        <AppFooter />
       </div>
 
       <MockUserSwitcher />
+
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import {
   BarChart3, Building2, CalendarCheck, CalendarDays, CheckSquare, ClipboardList, Clock,
-  FileText, FolderKanban, History, LayoutDashboard, Lightbulb, ShieldCheck, User, Users,
+  FileText, FolderKanban, History, LayoutDashboard, Lightbulb, Megaphone, ShieldCheck, User, Users,
   Settings, Shield, Download, type LucideIcon,
 } from "lucide-react";
 import { canUseApproverArea, isHrAdmin } from "@/lib/access";
@@ -83,6 +83,7 @@ export function buildNav(user: SessionUser): NavItem[] {
   if (isHrAdmin(user)) {
     items.push(
       { label: "Users", href: "/admin/users", icon: Users },
+      { label: "Notices", href: "/admin/notices", icon: Megaphone },
       { label: "Audit Log", href: "/admin/audit", icon: Shield },
       { label: "Data Export", href: "/admin/exports", icon: Download },
       { label: "Settings", href: "/admin/settings", icon: Settings },
