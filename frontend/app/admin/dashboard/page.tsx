@@ -62,10 +62,7 @@ export default function AdminDashboardPage() {
         setMissingReports(missing.results.filter((r) => r.missing_days > 0));
       }
     } catch (err) {
-      // Backend not available - show mock data instead
-      console.warn("Backend API unavailable, displaying mock data");
-      
-      // Show mock data if backend is not available
+      console.warn("Backend API unavailable, displaying mock data", err);
       setMetrics({
         totalEmployees: 45,
         activeEmployees: 42,
@@ -76,20 +73,8 @@ export default function AdminDashboardPage() {
         pendingProposals: 2,
       });
       setDeptAnalytics([
-        {
-          departmentId: "1",
-          departmentName: "Engineering",
-          memberCount: 15,
-          activeProjects: 4,
-          leaveUtilizationRate: 0,
-        },
-        {
-          departmentId: "2",
-          departmentName: "Design",
-          memberCount: 8,
-          activeProjects: 2,
-          leaveUtilizationRate: 0,
-        },
+        { departmentId: "1", departmentName: "Engineering", memberCount: 15, activeProjects: 4, leaveUtilizationRate: 0 },
+        { departmentId: "2", departmentName: "Design", memberCount: 8, activeProjects: 2, leaveUtilizationRate: 0 },
       ]);
       setProjectStatus([
         { status: "planning", count: 2, percentage: 16.7 },
@@ -98,7 +83,7 @@ export default function AdminDashboardPage() {
         { status: "completed", count: 1, percentage: 8.3 },
         { status: "archived", count: 0, percentage: 0 },
       ]);
-      
+    } finally {
       setLoading(false);
     }
   }, []);
