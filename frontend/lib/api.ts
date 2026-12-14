@@ -72,20 +72,26 @@ function parseError(data: unknown, fallback: string) {
   };
 }
 
-export async function api<T>(path: string, options: Options = {}): Promise<T> {
-  const { body, params, headers, ...rest } = options;
-  const token = getAccessToken();
+async function performRequest(
+  path: string,
+  options: Options = {},
+  overrideToken?: string,
+): Promise<Response> {
+  const { body, params, headers, skipAuthRefresh: _skip, ...rest } = options;
+  const token = overrideToken ?? getAccessToken();
+  const isFormData = body instanceof FormData;
 
   const query = params
-    ? "?" + new URLSearchParams(
+    ? "?" +
+      new URLSearchParams(
         Object.entries(params)
           .filter(([, v]) => v !== undefined && v !== "")
           .map(([k, v]) => [k, String(v)]),
       ).toString()
     : "";
 
-  const res = await fetch(`${BASE_URL}${path}${query}`, {
-    credentials: "include", // kept for cookie-based sessions; JWT is added above when present
+  return fetch(`${BASE_URL}${path}${query}`, {
+    credentials: "include",
     ...rest,
     headers: {
       ...(!isFormData && body !== undefined ? { "Content-Type": "application/json" } : {}),
@@ -94,28 +100,33 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
     },
     body: body === undefined ? undefined : isFormData ? (body as FormData) : JSON.stringify(body),
   });
+}
 
-  if (res.status === 401 && !skipAuthRefresh && !path.startsWith("/auth/")) {
-    let errBody: unknown;
-    try {
-      errBody = await res.clone().json();
-    } catch {
-      /* ignore */
-    }
-    const { code } = parseError(errBody, "");
-    if (code === "account_inactive") {
-      redirectToLogin();
-      return res;
-    }
-
-    const newToken = await refreshAccessToken();
-    if (newToken) {
-      return performRequest(path, { ...options, skipAuthRefresh: true }, newToken);
-    }
-    redirectToLogin();
+function redirectToLogin() {
+  if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+    clearAuth();
+    clearAccessToken();
+    window.location.assign("/login");
   }
+}
 
-  return res;
+async function refreshAccessToken(): Promise<string | null> {
+  try {
+    const { getAuth, saveAuth } = await import("@/lib/auth");
+    const auth = getAuth();
+    if (!auth?.refresh) return null;
+    const res = await fetch(`${BASE_URL}/auth/token/refresh/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh: auth.refresh }),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { access: string };
+    saveAuth({ ...auth, access: data.access });
+    return data.access;
+  } catch {
+    return null;
+  }
 }
 
 async function throwParsedError(res: Response): Promise<never> {
@@ -127,7 +138,7 @@ async function throwParsedError(res: Response): Promise<never> {
   }
   const { message, fieldErrors, code } = parseError(data, res.statusText || "Request failed");
   if (res.status === 403 && code === "password_change_required") {
-    redirectToPasswordChange();
+    if (typeof window !== "undefined") window.location.assign("/change-password");
   }
   throw new ApiError(res.status, message, fieldErrors, code);
 }
@@ -136,10 +147,13 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   const res = await performRequest(path, options);
   if (!res.ok) {
     let data: unknown;
-    try { data = await res.json(); } catch { /* empty body */ }
+    try {
+      data = await res.json();
+    } catch {
+      /* empty body */
+    }
     const { message, fieldErrors, code } = parseError(data, res.statusText || "Request failed");
 
-    // 401: the login has expired. Clear it and send the user to the login page.
     if (
       res.status === 401 &&
       typeof window !== "undefined" &&

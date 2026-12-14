@@ -209,3 +209,12 @@ export function subscribeToSession(onChange: () => void): () => void {
     window.removeEventListener(SESSION_EVENT, onChange);
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* Mock mode — always false now that the real backend is running       */
+/* ------------------------------------------------------------------ */
+
+/** @deprecated Mock mode is disabled. Always returns false. */
+export function isMockMode(): boolean {
+  return process.env.NEXT_PUBLIC_USE_MOCK_API === "true";
+}

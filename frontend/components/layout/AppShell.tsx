@@ -2,6 +2,7 @@
 
 import { AppFooter } from "@/components/layout/AppFooter";
 import { BrandContact, BrandLogo } from "@/components/layout/BrandBar";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -9,11 +10,9 @@ import { Bell, LogOut, Menu } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { clearAuth, isMockMode } from "@/lib/auth";
+import { clearAuth } from "@/lib/auth";
 import type { NavItem } from "@/lib/navigation";
-import { getRefreshToken } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { authService } from "@/services/authService";
 import type { SessionUser } from "@/types/auth";
 import { NoticeTicker } from "@/components/notices/NoticeTicker";
 import { useActiveNotices } from "@/hooks/useActiveNotices";
@@ -192,6 +191,11 @@ export function AppShell({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const { notices: activeNotices } = useActiveNotices();
+
+  function handleLogout() {
+    clearAuth();
+    router.replace("/login");
+  }
 
   return (
     <div className="min-h-dvh bg-background">

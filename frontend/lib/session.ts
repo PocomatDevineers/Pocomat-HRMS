@@ -35,3 +35,24 @@ export function clearAccessToken(): void {
     // ignore
   }
 }
+
+export function getRefreshToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem("pocomat_auth");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { refresh?: string } | null;
+    return parsed?.refresh ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveAccessToken(token: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(ACCESS_TOKEN_KEY, token);
+  } catch {
+    // ignore
+  }
+}

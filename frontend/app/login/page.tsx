@@ -74,10 +74,6 @@ export default function LoginPage() {
   const [checked, setChecked] = useState(false);
 
   useEffect(() => {
-    if (isMockMode()) {
-      router.replace("/employee/dashboard");
-      return;
-    }
     const auth = getAuth();
     if (auth?.access) {
       if (auth.must_change_password) {
@@ -86,7 +82,6 @@ export default function LoginPage() {
         router.replace(auth.role === "admin" ? "/admin/dashboard" : "/employee/dashboard");
       }
     } else {
-      // No session — safe to show the login form
       setChecked(true);
     }
   }, [router]);
@@ -124,7 +119,7 @@ export default function LoginPage() {
         router.push("/employee/dashboard");
       }
     } catch (err) {
-      setError(getErrorMessage(err));
+      setError(err instanceof Error ? err.message : "Invalid email or password.");
     } finally {
       setLoading(false);
     }
@@ -140,10 +135,15 @@ export default function LoginPage() {
     }
     setLoading(true);
     try {
-      const res = await authService.requestPasswordReset(resetEmail.trim());
-      setResetMessage(res.detail);
+      const res = await fetch(`${BASE_URL}/auth/password-reset/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: resetEmail.trim() }),
+      });
+      const data = await res.json();
+      setResetMessage(data.detail ?? "Password reset link sent. Check your email.");
     } catch (err) {
-      setError(getErrorMessage(err));
+      setError(err instanceof Error ? err.message : "Failed to send reset link.");
     } finally {
       setLoading(false);
     }
@@ -151,6 +151,7 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-background">
+      {!checked ? null : (<>
 
       {/* Brand bar: same as the dashboard header */}
       <header className="bg-primary px-4 pt-[env(safe-area-inset-top)] text-primary-foreground shadow-sm lg:px-6">
@@ -261,6 +262,7 @@ export default function LoginPage() {
       </footer>
 
       <WelcomePopup />
+      </>)}
     </div>
   );
 }
