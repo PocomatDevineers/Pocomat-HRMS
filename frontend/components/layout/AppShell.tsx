@@ -6,7 +6,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Bell, LogOut, Menu } from "lucide-react";
-import { MockUserSwitcher } from "@/components/shared/MockUserSwitcher";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -233,9 +232,6 @@ export function AppShell({
 
         <AppFooter />
       </div>
-
-      <MockUserSwitcher />
-
     </div>
   );
 }

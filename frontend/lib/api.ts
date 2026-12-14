@@ -1,4 +1,5 @@
-import { getAccessToken } from "@/lib/session";
+import { clearAuth } from "@/lib/auth";
+import { clearAccessToken, getAccessToken } from "@/lib/session";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
 
@@ -53,6 +54,7 @@ function parseError(data: unknown, fallback: string) {
 export async function api<T>(path: string, options: Options = {}): Promise<T> {
   const { body, params, headers, ...rest } = options;
   const token = getAccessToken();
+
   const query = params
     ? "?" + new URLSearchParams(
         Object.entries(params)
@@ -76,6 +78,18 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
     let data: unknown;
     try { data = await res.json(); } catch { /* empty body */ }
     const { message, fieldErrors, code } = parseError(data, res.statusText || "Request failed");
+
+    // 401: the login has expired. Clear it and send the user to the login page.
+    if (
+      res.status === 401 &&
+      typeof window !== "undefined" &&
+      !window.location.pathname.startsWith("/login")
+    ) {
+      clearAuth();
+      clearAccessToken();
+      window.location.assign("/login");
+    }
+
     throw new ApiError(res.status, message, fieldErrors, code);
   }
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);

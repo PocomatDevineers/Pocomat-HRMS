@@ -36,17 +36,6 @@ export function buildNav(user: SessionUser): NavItem[] {
     },
   ];
 
-  if (canUseApproverArea(user)) {
-    const children: NavChild[] = [
-      { label: "Overview",  href: "/admin/leave" },
-      { label: isAdmin ? "All requests" : "Team requests", href: "/admin/leave/requests" },
-      { label: "Calendar",  href: "/admin/leave/calendar" },
-      { label: "Analytics", href: "/admin/leave/analytics" },
-    ];
-    if (isHrAdmin(user)) children.push({ label: "Holidays", href: "/admin/leave/holidays" });
-    items.push({ label: "Team Leave", href: "/admin/leave", icon: CalendarDays, children });
-  }
-
   items.push(
     { label: "Daily Reports", href: `${base}/daily-reports`, icon: ClipboardList },
     {
@@ -66,7 +55,6 @@ export function buildNav(user: SessionUser): NavItem[] {
   // Employee-only features
   if (!isAdmin) {
     items.push(
-      { label: "My Tasks", href: "/employee/tasks", icon: CheckSquare },
       { label: "Proposals", href: "/employee/proposals", icon: Lightbulb },
     );
   }
@@ -74,7 +62,6 @@ export function buildNav(user: SessionUser): NavItem[] {
   // Admin/Manager features
   if (canUseApproverArea(user)) {
     items.push(
-      { label: "Team Reports", href: "/admin/team-reports", icon: ShieldCheck },
       { label: "Proposals", href: "/admin/proposals", icon: Lightbulb },
     );
   }

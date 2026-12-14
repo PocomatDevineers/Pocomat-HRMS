@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getErrorMessage, isForbidden, isNotFound, isUnauthorized } from "@/lib/errorHelpers";
@@ -27,9 +28,31 @@ interface ErrorStateProps {
  * Mobile-friendly with appropriate sizing.
  */
 export function ErrorState({ error, onRetry, message, className = "" }: ErrorStateProps) {
-  // Don't show error state for 401 (should redirect to login via middleware)
+  // 401: the login has expired. api.ts also redirects to /login, this is the fallback.
   if (isUnauthorized(error)) {
-    return null;
+    return (
+      <div
+        className={`flex min-h-70 flex-col items-center justify-center gap-3 rounded-lg border border-border bg-muted/30 px-4 py-8 text-center md:min-h-80 md:gap-4 md:py-12 ${className}`}
+        role="alert"
+        aria-live="assertive"
+      >
+        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted md:h-14 md:w-14">
+          <AlertCircle className="h-6 w-6 text-muted-foreground md:h-7 md:w-7" />
+        </div>
+        <div className="space-y-1.5 md:space-y-2">
+          <h3 className="text-base font-semibold text-foreground md:text-lg">Session expired</h3>
+          <p className="max-w-md text-sm text-muted-foreground md:text-base">
+            Please sign in again to continue.
+          </p>
+        </div>
+        <Link
+          href="/login"
+          className="mt-2 inline-flex h-9 items-center rounded-md border border-border px-4 text-sm font-medium transition-colors hover:bg-muted md:mt-3"
+        >
+          Sign in again
+        </Link>
+      </div>
+    );
   }
 
   // Special handling for 403 (permission denied)

@@ -132,7 +132,6 @@ export function LeaveRequestForm({
           Leave type <span className="text-destructive">*</span>
         </Label>
         <Select
-          items={typeItems}
           value={formData.leaveTypeId || null}
           onValueChange={(value) => handleChange("leaveTypeId", value ?? "")}
         >
@@ -141,7 +140,11 @@ export function LeaveRequestForm({
             aria-invalid={!!errors.leaveTypeId}
             aria-describedby={errors.leaveTypeId ? "leaveTypeId-error" : undefined}
           >
-            <SelectValue placeholder="Select leave type" />
+            <SelectValue placeholder="Select leave type">
+              {formData.leaveTypeId
+                ? typeItems.find((item) => item.value === formData.leaveTypeId)?.label
+                : "Select leave type"}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             {typeItems.map((item) => (

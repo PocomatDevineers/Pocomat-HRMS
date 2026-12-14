@@ -130,7 +130,7 @@ export default function EmployeeDashboardClient({
     setNow(new Date());
   }, []);
 
-  const firstName = p?.first_name ?? user.email.split("@")[0];
+  const firstName = p?.first_name || user.email.split("@")[0] || "there";
 
   // Aggregate leave balance (sum across all types)
   const totalAllocated = leaveBalances.reduce((s, b) => s + num(b.allocated_days), 0);

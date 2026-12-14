@@ -63,7 +63,6 @@ export default function AdminDashboardPage() {
         activeDepartments: 6,
         totalProjects: 12,
         activeProjects: 8,
-        pendingLeaveRequests: 3,
         pendingProposals: 2,
       });
       setDeptAnalytics([
@@ -72,7 +71,6 @@ export default function AdminDashboardPage() {
           departmentName: "Engineering",
           memberCount: 15,
           activeProjects: 4,
-          pendingLeaveRequests: 1,
           leaveUtilizationRate: 0,
         },
         {
@@ -80,7 +78,6 @@ export default function AdminDashboardPage() {
           departmentName: "Design",
           memberCount: 8,
           activeProjects: 2,
-          pendingLeaveRequests: 1,
           leaveUtilizationRate: 0,
         },
       ]);
@@ -163,35 +160,10 @@ export default function AdminDashboardPage() {
               icon={Briefcase}
               iconColor="text-green-600"
             />
-            <MetricCard
-              title="Pending Approvals"
-              value={metrics?.pendingLeaveRequests || 0}
-              subtitle="Leave requests"
-              icon={FileText}
-              iconColor="text-orange-600"
-            />
           </div>
 
           {/* Quick Actions */}
-          <div className="grid gap-4 md:grid-cols-3">
-            <Link href="/admin/leave/requests">
-              <div className="group cursor-pointer rounded-lg border border-orange-200 bg-orange-50 p-4 transition-all hover:border-orange-300 hover:shadow-md dark:border-orange-900 dark:bg-orange-950">
-                <div className="flex items-start gap-3">
-                  <div className="rounded-lg bg-orange-100 p-2 dark:bg-orange-900">
-                    <AlertCircle className="h-5 w-5 text-orange-600 dark:text-orange-400" />
-                  </div>
-                  <div className="flex-1">
-                    <h4 className="font-semibold text-orange-900 dark:text-orange-100">
-                      Pending Leave Requests
-                    </h4>
-                    <p className="mt-1 text-sm text-orange-700 dark:text-orange-300">
-                      {metrics?.pendingLeaveRequests || 0} requests need review
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </Link>
-
+          <div className="grid gap-4 md:grid-cols-2">
             <Link href="/admin/proposals">
               <div className="group cursor-pointer rounded-lg border border-blue-200 bg-blue-50 p-4 transition-all hover:border-blue-300 hover:shadow-md dark:border-blue-900 dark:bg-blue-950">
                 <div className="flex items-start gap-3">
@@ -204,24 +176,6 @@ export default function AdminDashboardPage() {
                     </h4>
                     <p className="mt-1 text-sm text-blue-700 dark:text-blue-300">
                       {metrics?.pendingProposals || 0} proposals to review
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </Link>
-
-            <Link href="/admin/team-reports">
-              <div className="group cursor-pointer rounded-lg border border-green-200 bg-green-50 p-4 transition-all hover:border-green-300 hover:shadow-md dark:border-green-900 dark:bg-green-950">
-                <div className="flex items-start gap-3">
-                  <div className="rounded-lg bg-green-100 p-2 dark:bg-green-900">
-                    <FileText className="h-5 w-5 text-green-600 dark:text-green-400" />
-                  </div>
-                  <div className="flex-1">
-                    <h4 className="font-semibold text-green-900 dark:text-green-100">
-                      Team Reports
-                    </h4>
-                    <p className="mt-1 text-sm text-green-700 dark:text-green-300">
-                      Review daily reports
                     </p>
                   </div>
                 </div>

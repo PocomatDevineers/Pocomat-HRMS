@@ -4,51 +4,56 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, LogIn } from "lucide-react";
 import { saveAuth, clearAuth, getAuth } from "@/lib/auth";
-import { mockEmployees } from "@/mocks/employeeMockApi";
 import { BrandContact, BrandLogo } from "@/components/layout/BrandBar";
 import { ContributorsList } from "@/components/shared/ContributorsList";
 import { WelcomePopup } from "@/components/auth/WelcomePopup";
+import { ACCESS_TOKEN_KEY } from "@/lib/session";
 
-// ─── Mock login function ──────────────────────────────────────────────────────
-// Checks the email against mock employees.
-// When real backend is ready, replace this with:
-// const res = await fetch("http://localhost:8000/api/v1/auth/login", {
-//   method: "POST",
-//   headers: { "Content-Type": "application/json" },
-//   body: JSON.stringify({ email, password }),
-// })
+const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
 
-async function mockLogin(email: string, password: string) {
-  // Simulate network delay
-  await new Promise((r) => setTimeout(r, 600));
+// ─── Login function ───────────────────────────────────────────────────────────
+async function login(email: string, password: string) {
+  console.log("Attempting login to:", `${BASE_URL}/auth/login`);
+  
+  try {
+    const res = await fetch(`${BASE_URL}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
 
-  // Find employee by email
-  const employee = mockEmployees.find(
-    (e) => e.email.toLowerCase() === email.toLowerCase()
-  );
+    console.log("Response status:", res.status);
 
-  if (!employee) {
-    throw new Error("No account found with this email.");
+    if (!res.ok) {
+      let errorMessage = "Login failed";
+      try {
+        const errorData = await res.json();
+        console.error("Error response:", errorData);
+        errorMessage = errorData.error?.message || errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = res.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data = await res.json();
+    console.log("Login successful, user role:", data.user?.role);
+    
+    return {
+      id: data.user.id,
+      email: data.user.email,
+      employee_id: data.user.employee_id,
+      role: data.user.role as "admin" | "employee" | "intern" | "student",
+      full_name: data.user.full_name,
+      is_approver: data.user.is_approver,
+      must_change_password: data.user.must_change_password,
+      access: data.access,
+      refresh: data.refresh,
+    };
+  } catch (err) {
+    console.error("Login error:", err);
+    throw err;
   }
-
-  if (!employee.is_active) {
-    throw new Error("This account has been deactivated.");
-  }
-
-  // For mock: any password works except empty
-  if (!password.trim()) {
-    throw new Error("Password is required.");
-  }
-
-  return {
-    id: employee.id,
-    email: employee.email,
-    employee_id: employee.employee_id,
-    role: employee.role as "admin" | "employee" | "intern",
-    full_name: `${employee.profile?.first_name ?? ""} ${employee.profile?.last_name ?? ""}`.trim(),
-    access: "mock_access_token",
-    refresh: "mock_refresh_token",
-  };
 }
 
 // ─── Login Page ───────────────────────────────────────────────────────────────
@@ -88,15 +93,22 @@ export default function LoginPage() {
 
     setLoading(true);
     try {
-      const user = await mockLogin(email, password);
+      const user = await login(email, password);
+      
       clearAuth();
       saveAuth(user);
+      
+      // Store the access token separately for the api helper
+      // Do this AFTER saveAuth to ensure it doesn't get cleared
+      if (user.access) {
+        window.localStorage.setItem(ACCESS_TOKEN_KEY, user.access);
+      }
 
       // Redirect based on role
       if (user.role === "admin") {
-        router.push("/admin/users");
+        router.push("/admin/dashboard");
       } else {
-        router.push("/employee/profile");
+        router.push("/employee/dashboard");
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed.");
@@ -200,12 +212,12 @@ export default function LoginPage() {
             </form>
           </div>
 
-          {/* Hint for testing (remove when real login is wired) */}
+          {/* Hint for testing */}
           <div className="mt-4 bg-muted rounded-lg p-3 text-xs text-muted-foreground space-y-1">
-            <p className="font-medium text-foreground">Test accounts:</p>
-            <p>Admin: <span className="font-mono">ashim.shrestha@pocomat.com</span></p>
-            <p>Employee: <span className="font-mono">muna.gurung@pocomat.com</span></p>
-            <p className="text-muted-foreground">Any password works for mock login.</p>
+            <p className="font-medium text-foreground">Development accounts:</p>
+            <p>Admin: <span className="font-mono">admin@pocomat.com</span></p>
+            <p>Employee: <span className="font-mono">bikash.dev@pocomat.com</span></p>
+            <p className="text-muted-foreground">Password: <span className="font-mono">DevPassword!123</span></p>
           </div>
 
         </div>
@@ -216,8 +228,7 @@ export default function LoginPage() {
         <ContributorsList />
       </footer>
 
-
-      <WelcomePopup />    </div>
-    
+      <WelcomePopup />
+    </div>
   );
 }
