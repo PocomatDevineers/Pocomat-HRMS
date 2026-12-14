@@ -9,15 +9,11 @@ import { PageHeader } from "@/components/shared/pageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { getErrorMessage, getNonFieldError, mapFieldErrors } from "@/lib/errorHelpers";
 import type { LeaveRequestFormValues } from "@/schemas/leaveSchema";
-<<<<<<< HEAD
 import { leaveService } from "@/services/leaveService";
 import type { LeaveType } from "@/types/leave";
-=======
-import { getNonFieldError, mapFieldErrors } from "@/lib/errorHelpers";
 import { CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
->>>>>>> feature/leave-frontend
 
 export default function ApplyLeavePage() {
   const router = useRouter();
@@ -41,33 +37,6 @@ export default function ApplyLeavePage() {
     loadLeaveTypes();
   }, []);
 
-<<<<<<< HEAD
-  const handleSubmit = async (values: LeaveRequestFormValues, files: File[]) => {
-    const request = await leaveService.createRequest({
-      leaveTypeId: values.leaveTypeId,
-      startDate: values.startDate,
-      endDate: values.endDate,
-      isHalfDay: values.isHalfDay,
-      reasonCategory: values.reasonCategory,
-      reason: values.reason,
-    });
-
-    if (files.length > 0) {
-      for (const file of files) {
-        try {
-          await leaveService.uploadDocument(request.id, file);
-        } catch (uploadErr) {
-          toast.warning(
-            `Leave submitted, but uploading ${file.name} failed: ${getErrorMessage(uploadErr)}`,
-          );
-        }
-      }
-    }
-
-    toast.success("Leave request submitted successfully");
-    router.push(`/employee/leave/history/${request.id}`);
-  };
-=======
   const handleSubmit = async (values: LeaveRequestFormValues) => {
     console.log("Submitting leave request:", values);
     let request;
@@ -77,6 +46,7 @@ export default function ApplyLeavePage() {
         startDate: values.startDate,
         endDate: values.endDate,
         isHalfDay: values.isHalfDay,
+        reasonCategory: "other", // Default category
         reason: values.reason,
       });
       console.log("Leave request created successfully:", request);
@@ -144,7 +114,6 @@ export default function ApplyLeavePage() {
       </div>
     );
   }
->>>>>>> feature/leave-frontend
 
   if (loading) {
     return (
@@ -166,14 +135,10 @@ export default function ApplyLeavePage() {
       <div className="space-y-6 p-4 md:p-6 lg:p-8">
         <PageHeader title="Apply for Leave" description="Submit a new leave request" />
         <div className="mx-auto max-w-3xl">
-<<<<<<< HEAD
-          <ErrorState error={error} onRetry={() => window.location.reload()} />
-=======
           <ErrorState
             error={error}
             onRetry={() => window.location.reload()}
           />
->>>>>>> feature/leave-frontend
         </div>
       </div>
     );

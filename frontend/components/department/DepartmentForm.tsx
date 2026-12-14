@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { isMockMode } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/errorHelpers";
 import {
   type CreateDepartmentFormValues,

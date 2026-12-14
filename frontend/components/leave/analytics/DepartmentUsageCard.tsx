@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { Building2, Loader2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { isMockMode } from "@/lib/auth";
 import { analyticsService } from "@/services/analyticsService";
 import type { DepartmentAnalyticsRow } from "@/types/analytics";
 

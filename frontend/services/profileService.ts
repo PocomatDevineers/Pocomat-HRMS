@@ -1,5 +1,4 @@
 import { api } from "@/lib/api";
-import { isMockMode, syncAuthFromUserProfile } from "@/lib/auth";
 import { mockUserProfile } from "@/mocks/profileMockApi";
 import type { UserProfile } from "@/types/profile";
 

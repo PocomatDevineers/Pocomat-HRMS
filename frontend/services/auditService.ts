@@ -1,5 +1,4 @@
 import { api } from "@/lib/api";
-import { isMockMode } from "@/lib/auth";
 import { mockAuditApi } from "@/mocks/auditMockApi";
 import type { AuditLogFilterParams, PaginatedAuditLogs } from "@/types/audit";
 

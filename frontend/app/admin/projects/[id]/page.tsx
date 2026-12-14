@@ -10,16 +10,14 @@ import { ProjectForm } from "@/components/projects/ProjectForm";
 import { ProjectStatusBadge } from "@/components/projects/ProjectStatusBadge";
 import { ProjectProgress } from "@/components/projects/ProjectProgress";
 import { TeamManagementPanel } from "@/components/projects/TeamManagementPanel";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Calendar, Building2, User, Loader2, ArrowLeft, CheckCircle2, Pencil, X } from "lucide-react";
+import { Calendar, Building2, User, Loader2, ArrowLeft, CheckCircle2, X } from "lucide-react";
 import { format } from "date-fns";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import { projectService } from "@/services/projectService";
 import { getErrorMessage } from "@/lib/errorHelpers";
-import type { ProjectMemberRole, UpdateProjectPayload } from "@/types/project";
+import type { ProjectMemberRole } from "@/types/project";
 
 function ProjectDetailsContent({ id }: { id: string }) {
   const currentUser = getCurrentUser();
@@ -73,20 +71,6 @@ function ProjectDetailsContent({ id }: { id: string }) {
       await projectService.removeProjectMember(project.id, userId);
       setNotice("Team member removed successfully.");
       reloadMembers();
-      reloadProject();
-    } catch (err) {
-      setActionError(getErrorMessage(err));
-      throw err;
-    }
-  }
-
-  async function handleUpdateProject(payload: UpdateProjectPayload) {
-    if (!project) return;
-    setActionError(null);
-    try {
-      await projectService.updateProject(project.id, payload);
-      setNotice("Project updated successfully!");
-      setEditOpen(false);
       reloadProject();
     } catch (err) {
       setActionError(getErrorMessage(err));

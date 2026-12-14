@@ -1,5 +1,4 @@
 import { api } from "@/lib/api";
-import { isMockMode } from "@/lib/auth";
 import type { NotificationItem, PaginatedNotifications } from "@/types/notification";
 
 export const notificationService = {

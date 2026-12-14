@@ -25,7 +25,6 @@ import { DailyReportTable } from "@/components/daily-report/DailyReportTable";
 import { ReportReviewDialog } from "@/components/daily-report/ReportReviewDialog";
 import { useDailyReports, useReportProjects, useReportTasks, type ReportListKind } from "@/hooks/useDailyReports";
 import { usePolicy } from "@/hooks/usePolicy";
-import { isMockMode } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/errorHelpers";
 import { CLIENT_POLICY } from "@/lib/policy";
 import { dailyReportService } from "@/services/dailyReportService";

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, LogIn } from "lucide-react";
-import { saveAuth, clearAuth, getAuth, isMockMode, type AuthUser } from "@/lib/auth";
+import { saveAuth, clearAuth, getAuth, type AuthUser } from "@/lib/auth";
 import { BrandContact, BrandLogo } from "@/components/layout/BrandBar";
 import { ContributorsList } from "@/components/shared/ContributorsList";
 import { WelcomePopup } from "@/components/auth/WelcomePopup";
@@ -32,41 +32,25 @@ async function login(email: string, password: string): Promise<AuthUser> {
 
   if (!res.ok) throw new Error(await readErrorMessage(res, "Login failed"));
 
-  const data = await res.json();
-  const u = data.user ?? {};
-
-  return {
-    id: u.id,
-    email: u.email,
-    employee_id: u.employee_id,
-    role: u.role as AuthUser["role"],
-    full_name: u.full_name ?? [u.first_name, u.last_name].filter(Boolean).join(" "),
-    is_approver: u.is_approver,
-    // the token response carries this flag as well as the user object
-    must_change_password: u.must_change_password ?? data.must_change_password,
-    access: data.access,
-    refresh: data.refresh,
-  };
+    const data = await res.json();
+    console.log("Login successful, user role:", data.user?.role);
+    
+    return {
+      id: data.user.id,
+      email: data.user.email,
+      employee_id: data.user.employee_id,
+      role: data.user.role as "admin" | "employee" | "intern" | "student",
+      full_name: data.user.full_name,
+      is_approver: data.user.is_approver,
+      must_change_password: data.user.must_change_password,
+      access: data.access,
+      refresh: data.refresh,
+    };
+  } catch (err) {
+    console.error("Login error:", err);
+    throw err;
+  }
 }
-
-// TODO: confirm the path against accounts/api/urls.py
-async function requestPasswordReset(email: string): Promise<string> {
-  const res = await fetch(`${BASE_URL}/auth/password-reset`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: email.trim().toLowerCase() }),
-  });
-  if (!res.ok) throw new Error(await readErrorMessage(res, "Could not send the reset email"));
-  // the backend never reveals whether the address exists, so the message is always the same
-  return "If that email belongs to an active account, a reset link is on its way.";
-}
-
-function homePath(user: Pick<AuthUser, "role" | "must_change_password">): string {
-  if (user.must_change_password) return "/change-password";
-  return user.role === "admin" ? "/admin/dashboard" : "/employee/dashboard";
-}
-
-// ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function LoginPage() {
   const router = useRouter();
@@ -81,14 +65,20 @@ export default function LoginPage() {
   const [resetEmail, setResetEmail] = useState("");
   const [resetMessage, setResetMessage] = useState("");
 
-  // Already signed in: go straight to the right page
+  // Hide the form until we've checked localStorage — prevents flash when already logged in
+  const [checked, setChecked] = useState(false);
+
   useEffect(() => {
-    if (isMockMode()) {
-      router.replace("/employee/dashboard");
-      return;
-    }
     const auth = getAuth();
-    if (auth?.access) router.replace(homePath(auth));
+    if (auth?.access) {
+      if (auth.must_change_password) {
+        router.replace("/change-password");
+      } else {
+        router.replace(auth.role === "admin" ? "/admin/dashboard" : "/employee/dashboard");
+      }
+    } else {
+      setChecked(true);
+    }
   }, [router]);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -111,12 +101,21 @@ export default function LoginPage() {
 
       clearAuth();
       saveAuth(user);
-      // The api helper reads the access token from its own key. Set it AFTER saveAuth.
-      if (user.access) window.localStorage.setItem(ACCESS_TOKEN_KEY, user.access);
+      
+      // Store the access token separately for the api helper
+      // Do this AFTER saveAuth to ensure it doesn't get cleared
+      if (user.access) {
+        window.localStorage.setItem(ACCESS_TOKEN_KEY, user.access);
+      }
 
-      router.replace(homePath(user));
+      // Redirect based on role
+      if (user.role === "admin") {
+        router.push("/admin/dashboard");
+      } else {
+        router.push("/employee/dashboard");
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed.");
+      setError(err instanceof Error ? err.message : "Invalid email or password.");
     } finally {
       setLoading(false);
     }
@@ -135,9 +134,15 @@ export default function LoginPage() {
 
     setLoading(true);
     try {
-      setResetMessage(await requestPasswordReset(resetEmail));
+      const res = await fetch(`${BASE_URL}/auth/password-reset/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: resetEmail.trim() }),
+      });
+      const data = await res.json();
+      setResetMessage(data.detail ?? "Password reset link sent. Check your email.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send the reset email.");
+      setError(err instanceof Error ? err.message : "Failed to send reset link.");
     } finally {
       setLoading(false);
     }
@@ -152,6 +157,7 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-background">
+      {!checked ? null : (<>
 
       {/* Brand bar: same as the dashboard header */}
       <header className="bg-primary px-4 pt-[env(safe-area-inset-top)] text-primary-foreground shadow-sm lg:px-6">
@@ -317,6 +323,7 @@ export default function LoginPage() {
       </footer>
 
       <WelcomePopup />
+      </>)}
     </div>
   );
 }

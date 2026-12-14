@@ -6,7 +6,6 @@ import { Bell, CheckCheck, Clock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { isMockMode } from "@/lib/auth";
 import { notificationService } from "@/services/notificationService";
 import type { SessionUser } from "@/types/auth";
 import type { NotificationItem } from "@/types/notification";

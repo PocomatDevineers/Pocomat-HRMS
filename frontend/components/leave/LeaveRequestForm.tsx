@@ -218,67 +218,39 @@ export function LeaveRequestForm({
         </div>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-2">
-          <Label htmlFor="leaveTypeId">
-            Leave type <span className="text-destructive">*</span>
-          </Label>
-          <Select
-            items={typeItems}
-            value={formData.leaveTypeId || null}
-            onValueChange={(value) => handleChange("leaveTypeId", value ?? "")}
+      {/* Leave type */}
+      <div className="space-y-2">
+        <Label htmlFor="leaveTypeId">
+          Leave type <span className="text-destructive">*</span>
+        </Label>
+        <Select
+          value={formData.leaveTypeId || null}
+          onValueChange={(value) => handleChange("leaveTypeId", value ?? "")}
+        >
+          <SelectTrigger
+            id="leaveTypeId"
+            aria-invalid={!!errors.leaveTypeId}
+            aria-describedby={errors.leaveTypeId ? "leaveTypeId-error" : undefined}
           >
-            <SelectTrigger
-              id="leaveTypeId"
-              aria-invalid={!!errors.leaveTypeId}
-              aria-describedby={errors.leaveTypeId ? "leaveTypeId-error" : undefined}
-            >
-              <SelectValue placeholder="Select leave type" />
-            </SelectTrigger>
-            <SelectContent>
-              {typeItems.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {errors.leaveTypeId ? (
-            <p id="leaveTypeId-error" className="text-sm text-destructive" role="alert">
-              {errors.leaveTypeId}
-            </p>
-          ) : null}
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="reasonCategory">
-            Reason category <span className="text-destructive">*</span>
-          </Label>
-          <Select
-            items={REASON_CATEGORY_ITEMS}
-            value={formData.reasonCategory}
-            onValueChange={(value) => handleChange("reasonCategory", value ?? "other")}
-          >
-            <SelectTrigger
-              id="reasonCategory"
-              aria-invalid={!!errors.reasonCategory}
-            >
-              <SelectValue placeholder="Select category" />
-            </SelectTrigger>
-            <SelectContent>
-              {REASON_CATEGORY_ITEMS.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {errors.reasonCategory ? (
-            <p className="text-sm text-destructive" role="alert">
-              {errors.reasonCategory}
-            </p>
-          ) : null}
-        </div>
+            <SelectValue placeholder="Select leave type">
+              {formData.leaveTypeId
+                ? typeItems.find((item) => item.value === formData.leaveTypeId)?.label
+                : "Select leave type"}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {typeItems.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {errors.leaveTypeId && (
+          <p id="leaveTypeId-error" className="text-sm text-destructive" role="alert">
+            {errors.leaveTypeId}
+          </p>
+        )}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">

@@ -23,11 +23,6 @@ export function getAccessToken(): string | null {
   return null;
 }
 
-export function getRefreshToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return getAuth()?.refresh ?? null;
-}
-
 export function isAuthenticated(): boolean {
   return Boolean(getAccessToken());
 }
@@ -36,6 +31,27 @@ export function clearAccessToken(): void {
   if (typeof window === "undefined") return;
   try {
     LEGACY_KEYS.forEach((key) => window.localStorage.removeItem(key));
+  } catch {
+    // ignore
+  }
+}
+
+export function getRefreshToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem("pocomat_auth");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { refresh?: string } | null;
+    return parsed?.refresh ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveAccessToken(token: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(ACCESS_TOKEN_KEY, token);
   } catch {
     // ignore
   }

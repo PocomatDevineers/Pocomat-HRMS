@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { usePolicy } from "@/hooks/usePolicy";
-import { isMockMode } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/errorHelpers";
 import { isWithinTravelProofWindow } from "@/lib/leaveRules";
 import { CLIENT_POLICY } from "@/lib/policy";

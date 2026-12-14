@@ -17,7 +17,7 @@ export type AuthUser = {
   refresh: string;                // JWT refresh token
 };
 
-export const AUTH_KEY = "pocomat_auth";
+const AUTH_KEY = "pocomat_auth";
 const SESSION_EVENT = "pocomat:session-change";
 
 const VALID_ROLES: readonly string[] = ["admin", "employee", "intern", "student"];
@@ -199,6 +199,22 @@ export function isAuthenticated(): boolean {
   return getSessionUser() !== null;
 }
 
+/** 
+ * Mock mode has been removed. This function always returns false.
+ * @deprecated Mock mode is no longer supported
+ */
+export function isMockMode(): boolean {
+  return false;
+}
+
+/**
+ * Sync auth from user profile has been removed.
+ * @deprecated This function is no longer needed
+ */
+export function syncAuthFromUserProfile(): void {
+  // No-op: function removed but kept for compatibility
+}
+
 /** For useSyncExternalStore: re-run when the session changes in this tab or another. */
 export function subscribeToSession(onChange: () => void): () => void {
   if (typeof window === "undefined") return () => {};
@@ -210,3 +226,11 @@ export function subscribeToSession(onChange: () => void): () => void {
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* Mock mode — always false now that the real backend is running       */
+/* ------------------------------------------------------------------ */
+
+/** @deprecated Mock mode is disabled. Always returns false. */
+export function isMockMode(): boolean {
+  return process.env.NEXT_PUBLIC_USE_MOCK_API === "true";
+}

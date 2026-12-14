@@ -2,7 +2,6 @@
 
 import { createContext, useCallback, useEffect, useMemo, useState } from "react";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
-import { isMockMode } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/errorHelpers";
 import { DEFAULT_POLICY } from "@/lib/policy";
 import { clearPolicyCache, policyService } from "@/services/policyService";

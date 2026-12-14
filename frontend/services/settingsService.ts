@@ -1,5 +1,4 @@
 import { api } from "@/lib/api";
-import { isMockMode } from "@/lib/auth";
 import { mockSettingsApi } from "@/mocks/settingsMockApi";
 import type { SystemSettings } from "@/types/settings";
 

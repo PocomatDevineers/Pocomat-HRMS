@@ -1,5 +1,4 @@
 import { api } from "@/lib/api";
-import { isMockMode } from "@/lib/auth";
 import { mockDepartments, mockDepartmentsPage, mockMemberships } from "@/mocks/departmentMockApi";
 import type {
   AddMemberPayload,

@@ -20,7 +20,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { isMockMode } from "@/lib/auth";
 import { formatDate } from "@/lib/dates";
 import { canManageProjectMembers } from "@/lib/projectAccess";
 import { userService } from "@/services/userService";

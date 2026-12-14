@@ -7,7 +7,6 @@ import AddEmployeeModal from "@/components/employee/AddEmployeeModal";
 import EditEmployeeModal from "@/components/employee/EditEmployeeModal";
 import EmployeeDetail from "@/components/employee/EmployeeDetails";
 import { ErrorState } from "@/components/shared/ErrorState";
-import { isMockMode } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/errorHelpers";
 import {
   activateEmployee,

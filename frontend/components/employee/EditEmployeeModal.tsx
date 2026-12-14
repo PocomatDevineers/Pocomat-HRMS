@@ -8,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { getSessionUser, isMockMode } from "@/lib/auth";
+import { getSessionUser } from "@/lib/auth";
 import { getErrorMessage, mapFieldErrors } from "@/lib/errorHelpers";
 import { updateEmployee } from "@/mocks/employeeMockApi";
 import { userService } from "@/services/userService";

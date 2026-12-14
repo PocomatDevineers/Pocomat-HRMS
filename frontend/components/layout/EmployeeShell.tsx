@@ -4,7 +4,6 @@ import { Suspense, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
-import { isMockMode, syncAuthFromUserProfile } from "@/lib/auth";
 import { buildNav } from "@/lib/navigation";
 import { authService } from "@/services/authService";
 import type { SessionUser } from "@/types/auth";

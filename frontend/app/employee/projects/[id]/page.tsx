@@ -12,6 +12,7 @@ import { ProjectMemberBadge } from "@/components/projects/ProjectMemberBadge";
 import { ProjectProgress } from "@/components/projects/ProjectProgress";
 import { TeamManagementPanel } from "@/components/projects/TeamManagementPanel";
 import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Calendar, Building2, Users, User, Loader2, ArrowLeft, CheckCircle2, Pencil, X } from "lucide-react";
 import { format } from "date-fns";
@@ -33,6 +34,10 @@ function ProjectDetailsContent({ id }: { id: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [editOpen, setEditOpen] = useState(false);
+
+  if (!currentUser) {
+    return <EmptyState message="Authentication required" description="Please log in to view project details." />;
+  }
 
   if (projectError) {
     return <ErrorState error={projectError} message="Failed to load project details" />;

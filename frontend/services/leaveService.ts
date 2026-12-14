@@ -1,5 +1,4 @@
 import { api, apiBlob } from "@/lib/api";
-import { isMockMode } from "@/lib/auth";
 import { mockLeaveApi } from "@/mocks/leaveMockApi";
 import {
   mapBalance,

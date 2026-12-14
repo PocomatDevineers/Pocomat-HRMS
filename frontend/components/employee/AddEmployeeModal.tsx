@@ -9,7 +9,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { isMockMode } from "@/lib/auth";
 import { getErrorMessage, mapFieldErrors } from "@/lib/errorHelpers";
 import { createEmployee, getDepartments as getMockDepartments } from "@/mocks/employeeMockApi";
 import { departmentService } from "@/services/departmentService";
