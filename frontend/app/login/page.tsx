@@ -48,6 +48,9 @@ export default function LoginPage() {
   const [resetEmail, setResetEmail] = useState("");
   const [resetMessage, setResetMessage] = useState("");
 
+  // Hide the form until we've checked localStorage — prevents flash when already logged in
+  const [checked, setChecked] = useState(false);
+
   useEffect(() => {
     if (isMockMode()) {
       router.replace("/employee/dashboard");
@@ -60,6 +63,9 @@ export default function LoginPage() {
       } else {
         router.replace(auth.role === "admin" ? "/admin/dashboard" : "/employee/dashboard");
       }
+    } else {
+      // No session — safe to show the login form
+      setChecked(true);
     }
   }, [router]);
 
@@ -127,6 +133,7 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
+      {!checked ? null : (
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
           <Image
@@ -281,6 +288,7 @@ export default function LoginPage() {
           </div>
         ) : null}
       </div>
+      )}
     </div>
   );
 }
