@@ -3,7 +3,6 @@
 import { use, Suspense, useMemo, useState } from "react";
 import { useProjectById } from "@/hooks/useProjectById";
 import { useProjectMembers } from "@/hooks/useProjectMembers";
-import { useMyTasks } from "@/hooks/useMyTasks";
 import { PageHeader } from "@/components/shared/pageHeader";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
@@ -12,31 +11,24 @@ import { ProjectStatusBadge } from "@/components/projects/ProjectStatusBadge";
 import { ProjectMemberBadge } from "@/components/projects/ProjectMemberBadge";
 import { ProjectProgress } from "@/components/projects/ProjectProgress";
 import { TeamManagementPanel } from "@/components/projects/TeamManagementPanel";
-import { TaskAssignmentPanel } from "@/components/tasks/TaskAssignmentPanel";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Calendar, Building2, Users, User, Loader2, ArrowLeft, CheckCircle2, Pencil, X } from "lucide-react";
 import { format } from "date-fns";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
 import { canEditProject, canManageProjectMembers } from "@/lib/projectAccess";
 import { projectService } from "@/services/projectService";
-import { taskService } from "@/services/taskService";
 import { getErrorMessage } from "@/lib/errorHelpers";
-import type { ProjectMemberRole, UpdateProjectPayload } from "@/types/project";
-import type { CreateTaskPayload, UpdateTaskPayload } from "@/types/task";
+import type { ProjectMemberRole } from "@/types/project";
 
 function ProjectDetailsContent({ id }: { id: string }) {
   const currentUser = getCurrentUser();
   const { data: project, loading: projectLoading, error: projectError, reload: reloadProject } = useProjectById(id);
   const memberParams = useMemo(() => ({ active_only: true }), []);
-const taskParams = useMemo(() => ({ project: id }), [id]);
 
-const { data: membersData, loading: membersLoading, reload: reloadMembers } =
-  useProjectMembers(id, memberParams);
-const { data: tasksData, loading: tasksLoading, reload: reloadTasks } =
-  useMyTasks(taskParams);
+  const { data: membersData, loading: membersLoading, reload: reloadMembers } =
+    useProjectMembers(id, memberParams);
 
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -59,7 +51,6 @@ const { data: tasksData, loading: tasksLoading, reload: reloadTasks } =
   }
 
   const members = membersData?.results || [];
-  const tasks = tasksData?.results || [];
   const progress = project.status === "completed" ? 100 : project.status === "active" ? 65 : 20;
   const isLead = members.some(
     (m) => m.user.id === currentUser.id && m.role_in_project === "lead" && m.is_active,
@@ -106,42 +97,6 @@ const { data: tasksData, loading: tasksLoading, reload: reloadTasks } =
       setNotice("Team member removed successfully.");
       reloadMembers();
       reloadProject();
-    } catch (err) {
-      setActionError(getErrorMessage(err));
-      throw err;
-    }
-  }
-
-  async function handleCreateTask(payload: CreateTaskPayload) {
-    setActionError(null);
-    try {
-      await taskService.createTask(payload);
-      setNotice("Task created successfully!");
-      reloadTasks();
-    } catch (err) {
-      setActionError(getErrorMessage(err));
-      throw err;
-    }
-  }
-
-  async function handleUpdateTask(taskId: string, updates: UpdateTaskPayload) {
-    setActionError(null);
-    try {
-      await taskService.updateTask(taskId, updates);
-      setNotice("Task updated successfully!");
-      reloadTasks();
-    } catch (err) {
-      setActionError(getErrorMessage(err));
-      throw err;
-    }
-  }
-
-  async function handleDeleteTask(taskId: string) {
-    setActionError(null);
-    try {
-      await taskService.deleteTask(taskId);
-      setNotice("Task deleted successfully.");
-      reloadTasks();
     } catch (err) {
       setActionError(getErrorMessage(err));
       throw err;
@@ -311,18 +266,6 @@ const { data: tasksData, loading: tasksLoading, reload: reloadTasks } =
             )}
           </Card>
         )}
-
-        {/* Task Assignment Panel - MOCK ONLY */}
-        <TaskAssignmentPanel
-          project={project}
-          members={members}
-          tasks={tasks}
-          currentUser={currentUser}
-          loading={tasksLoading}
-          onCreateTask={handleCreateTask}
-          onUpdateTask={handleUpdateTask}
-          onDeleteTask={handleDeleteTask}
-        />
       </div>
     </>
   );

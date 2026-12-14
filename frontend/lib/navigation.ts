@@ -1,6 +1,6 @@
 import {
-  Building2, CalendarCheck, CalendarDays, CheckSquare, ClipboardList, Clock,
-  FolderKanban, LayoutDashboard, Lightbulb, ShieldCheck, User, Users,
+  BarChart3, Building2, CalendarCheck, CalendarDays, CheckSquare, ClipboardList, Clock,
+  FileText, FolderKanban, History, LayoutDashboard, Lightbulb, Megaphone, ShieldCheck, User, Users,
   Settings, Shield, Download, type LucideIcon,
 } from "lucide-react";
 import { canUseApproverArea, isHrAdmin } from "@/lib/access";
@@ -36,17 +36,6 @@ export function buildNav(user: SessionUser): NavItem[] {
     },
   ];
 
-  if (canUseApproverArea(user)) {
-    const children: NavChild[] = [
-      { label: "Overview",  href: "/admin/leave" },
-      { label: isAdmin ? "All requests" : "Team requests", href: "/admin/leave/requests" },
-      { label: "Calendar",  href: "/admin/leave/calendar" },
-      { label: "Analytics", href: "/admin/leave/analytics" },
-    ];
-    if (isHrAdmin(user)) children.push({ label: "Holidays", href: "/admin/leave/holidays" });
-    items.push({ label: "Team Leave", href: "/admin/leave", icon: CalendarDays, children });
-  }
-
   items.push(
     { label: "Daily Reports", href: `${base}/daily-reports`, icon: ClipboardList },
     {
@@ -66,7 +55,6 @@ export function buildNav(user: SessionUser): NavItem[] {
   // Employee-only features
   if (!isAdmin) {
     items.push(
-      { label: "My Tasks", href: "/employee/tasks", icon: CheckSquare },
       { label: "Proposals", href: "/employee/proposals", icon: Lightbulb },
     );
   }
@@ -77,7 +65,6 @@ export function buildNav(user: SessionUser): NavItem[] {
       items.push({ label: "Team Attendance", href: "/admin/attendance", icon: Clock });
     }
     items.push(
-      { label: "Team Reports", href: "/admin/team-reports", icon: ShieldCheck },
       { label: "Proposals", href: "/admin/proposals", icon: Lightbulb },
     );
   }
@@ -86,6 +73,7 @@ export function buildNav(user: SessionUser): NavItem[] {
   if (isHrAdmin(user)) {
     items.push(
       { label: "Users", href: "/admin/users", icon: Users },
+      { label: "Notices", href: "/admin/notices", icon: Megaphone },
       { label: "Audit Log", href: "/admin/audit", icon: Shield },
       { label: "Data Export", href: "/admin/exports", icon: Download },
       { label: "Settings", href: "/admin/settings", icon: Settings },

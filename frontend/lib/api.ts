@@ -1,5 +1,5 @@
-import { clearAuth, getAuth, saveAuth, updateAuthTokens } from "@/lib/auth";
-import { getAccessToken, getRefreshToken } from "@/lib/session";
+import { clearAuth } from "@/lib/auth";
+import { clearAccessToken, getAccessToken } from "@/lib/session";
 
 const BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1").replace(
   /\/$/,
@@ -72,80 +72,20 @@ function parseError(data: unknown, fallback: string) {
   };
 }
 
-let refreshPromise: Promise<string | null> | null = null;
+export async function api<T>(path: string, options: Options = {}): Promise<T> {
+  const { body, params, headers, ...rest } = options;
+  const token = getAccessToken();
 
-async function refreshAccessToken(): Promise<string | null> {
-  if (typeof window === "undefined") return null;
-  if (refreshPromise) return refreshPromise;
+  const query = params
+    ? "?" + new URLSearchParams(
+        Object.entries(params)
+          .filter(([, v]) => v !== undefined && v !== "")
+          .map(([k, v]) => [k, String(v)]),
+      ).toString()
+    : "";
 
-  const refreshToken = getRefreshToken();
-  if (!refreshToken) return null;
-
-  refreshPromise = (async () => {
-    try {
-      const res = await fetch(`${BASE_URL}/auth/refresh`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh: refreshToken }),
-      });
-      if (!res.ok) return null;
-      const data = (await res.json()) as {
-        access: string;
-        refresh: string;
-        must_change_password?: boolean;
-      };
-      updateAuthTokens(data.access, data.refresh, data.must_change_password);
-      return data.access;
-    } catch {
-      return null;
-    } finally {
-      refreshPromise = null;
-    }
-  })();
-
-  return refreshPromise;
-}
-
-function redirectToLogin() {
-  clearAuth();
-  if (typeof window !== "undefined" && window.location.pathname !== "/login") {
-    window.location.replace("/login");
-  }
-}
-
-function redirectToPasswordChange() {
-  const current = getAuth();
-  if (current && !current.must_change_password) {
-    saveAuth({ ...current, must_change_password: true });
-  }
-  if (typeof window !== "undefined" && window.location.pathname !== "/change-password") {
-    window.location.replace("/change-password");
-  }
-}
-
-function buildUrl(path: string, params?: Record<string, string | number | boolean | undefined>) {
-  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  if (!params) return `${BASE_URL}${normalizedPath}`;
-
-  const entries = Object.entries(params)
-    .filter(([, v]) => v !== undefined && v !== "")
-    .map(([k, v]) => [k, String(v)] as [string, string]);
-
-  if (entries.length === 0) return `${BASE_URL}${normalizedPath}`;
-  return `${BASE_URL}${normalizedPath}?${new URLSearchParams(entries).toString()}`;
-}
-
-async function performRequest(
-  path: string,
-  options: Options = {},
-  overrideToken?: string | null,
-): Promise<Response> {
-  const { body, params, headers, skipAuthRefresh = false, ...rest } = options;
-  const token = overrideToken !== undefined ? overrideToken : getAccessToken();
-  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
-
-  const res = await fetch(buildUrl(path, params), {
-    credentials: "include",
+  const res = await fetch(`${BASE_URL}${path}${query}`, {
+    credentials: "include", // kept for cookie-based sessions; JWT is added above when present
     ...rest,
     headers: {
       ...(!isFormData && body !== undefined ? { "Content-Type": "application/json" } : {}),
@@ -195,7 +135,22 @@ async function throwParsedError(res: Response): Promise<never> {
 export async function api<T>(path: string, options: Options = {}): Promise<T> {
   const res = await performRequest(path, options);
   if (!res.ok) {
-    await throwParsedError(res);
+    let data: unknown;
+    try { data = await res.json(); } catch { /* empty body */ }
+    const { message, fieldErrors, code } = parseError(data, res.statusText || "Request failed");
+
+    // 401: the login has expired. Clear it and send the user to the login page.
+    if (
+      res.status === 401 &&
+      typeof window !== "undefined" &&
+      !window.location.pathname.startsWith("/login")
+    ) {
+      clearAuth();
+      clearAccessToken();
+      window.location.assign("/login");
+    }
+
+    throw new ApiError(res.status, message, fieldErrors, code);
   }
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }

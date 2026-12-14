@@ -3,36 +3,58 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, KeyRound, LogIn } from "lucide-react";
-import {
-  clearAuth,
-  getAuth,
-  isMockMode,
-  saveAuth,
-  userProfileToAuthUser,
-} from "@/lib/auth";
-import { getErrorMessage } from "@/lib/errorHelpers";
-import { mockEmployees } from "@/mocks/employeeMockApi";
-import { authService } from "@/services/authService";
+import { Eye, EyeOff, LogIn } from "lucide-react";
+import { saveAuth, clearAuth, getAuth } from "@/lib/auth";
+import { BrandContact, BrandLogo } from "@/components/layout/BrandBar";
+import { ContributorsList } from "@/components/shared/ContributorsList";
+import { WelcomePopup } from "@/components/auth/WelcomePopup";
+import { ACCESS_TOKEN_KEY } from "@/lib/session";
 
-async function mockLogin(email: string, password: string) {
-  await new Promise((r) => setTimeout(r, 300));
-  const employee = mockEmployees.find((e) => e.email.toLowerCase() === email.toLowerCase());
-  if (!employee) throw new Error("No account found with this email.");
-  if (!employee.is_active) throw new Error("This account has been deactivated.");
-  if (!password.trim()) throw new Error("Password is required.");
+const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
 
-  return {
-    id: employee.id,
-    email: employee.email,
-    employee_id: employee.employee_id,
-    role: employee.role as "admin" | "employee" | "intern" | "student",
-    full_name: `${employee.profile?.first_name ?? ""} ${employee.profile?.last_name ?? ""}`.trim(),
-    is_approver: employee.role === "admin" || employee.departments.some((d) => d.is_manager),
-    must_change_password: false,
-    access: "mock_access_token",
-    refresh: "mock_refresh_token",
-  };
+// ─── Login function ───────────────────────────────────────────────────────────
+async function login(email: string, password: string) {
+  console.log("Attempting login to:", `${BASE_URL}/auth/login`);
+  
+  try {
+    const res = await fetch(`${BASE_URL}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+
+    console.log("Response status:", res.status);
+
+    if (!res.ok) {
+      let errorMessage = "Login failed";
+      try {
+        const errorData = await res.json();
+        console.error("Error response:", errorData);
+        errorMessage = errorData.error?.message || errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = res.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data = await res.json();
+    console.log("Login successful, user role:", data.user?.role);
+    
+    return {
+      id: data.user.id,
+      email: data.user.email,
+      employee_id: data.user.employee_id,
+      role: data.user.role as "admin" | "employee" | "intern" | "student",
+      full_name: data.user.full_name,
+      is_approver: data.user.is_approver,
+      must_change_password: data.user.must_change_password,
+      access: data.access,
+      refresh: data.refresh,
+    };
+  } catch (err) {
+    console.error("Login error:", err);
+    throw err;
+  }
 }
 
 export default function LoginPage() {
@@ -84,26 +106,22 @@ export default function LoginPage() {
 
     setLoading(true);
     try {
+      const user = await login(email, password);
+      
       clearAuth();
-      if (isMockMode()) {
-        const user = await mockLogin(email.trim(), password);
-        saveAuth(user);
-        router.replace(user.role === "admin" ? "/admin/dashboard" : "/employee/dashboard");
-        return;
+      saveAuth(user);
+      
+      // Store the access token separately for the api helper
+      // Do this AFTER saveAuth to ensure it doesn't get cleared
+      if (user.access) {
+        window.localStorage.setItem(ACCESS_TOKEN_KEY, user.access);
       }
 
-      const res = await authService.login(email.trim(), password);
-      const authUser = userProfileToAuthUser(res.user, {
-        access: res.access,
-        refresh: res.refresh,
-        must_change_password: res.must_change_password,
-      });
-      saveAuth(authUser);
-
-      if (authUser.must_change_password) {
-        router.replace("/change-password");
+      // Redirect based on role
+      if (user.role === "admin") {
+        router.push("/admin/dashboard");
       } else {
-        router.replace(authUser.role === "admin" ? "/admin/dashboard" : "/employee/dashboard");
+        router.push("/employee/dashboard");
       }
     } catch (err) {
       setError(getErrorMessage(err));
@@ -132,130 +150,86 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      {!checked ? null : (
-      <div className="w-full max-w-sm">
-        <div className="mb-8 text-center">
-          <Image
-            src="/Pocomat Devineers Logo.jpg"
-            alt="Pocomat Devineers"
-            width={72}
-            height={72}
-            priority
-            className="mx-auto mb-4 h-18 w-18 rounded-xl border border-border bg-white object-contain p-1 shadow-sm"
-          />
-          <h1 className="text-2xl font-bold text-foreground">Pocomat HRMS</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {forgotMode ? "Reset your password" : "Sign in to your account"}
-          </p>
+    <div className="flex min-h-dvh flex-col bg-background">
+
+      {/* Brand bar: same as the dashboard header */}
+      <header className="bg-primary px-4 pt-[env(safe-area-inset-top)] text-primary-foreground shadow-sm lg:px-6">
+        <div className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center gap-x-4 gap-y-1 py-2">
+          <BrandLogo />
+          <BrandContact showText className="ml-auto flex flex-wrap justify-end" />
         </div>
+      </header>
 
-        <div className="space-y-4 rounded-xl border-2 border-[#34B27B] bg-card p-6 shadow-sm">
-          {error ? (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-600">
-              {error}
-            </div>
-          ) : null}
+      {/* Form */}
+      <main className="flex flex-1 items-center justify-center px-4 py-8">
+        <div className="w-full max-w-md">
 
-          {resetMessage ? (
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-700">
-              {resetMessage}
-            </div>
-          ) : null}
+          <div className="mb-8 text-center">
+            <h1 className="text-2xl font-bold text-foreground">Pocomat HRMS</h1>
+            <p className="mt-1 text-sm text-muted-foreground">Sign in to your account</p>
+          </div>
 
-          {forgotMode ? (
-            <form onSubmit={handleForgotSubmit} className="space-y-4">
-              <div className="flex flex-col gap-1">
-                <label className="text-xs font-medium text-foreground">
-                  Work Email <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="email"
-                  value={resetEmail}
-                  onChange={(e) => setResetEmail(e.target.value)}
-                  placeholder="you@pocomat.com"
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                />
+          {/* Form card */}
+          <div className="bg-card border-2 border-[#34B27B] rounded-xl p-6 shadow-sm space-y-4">
+
+            {error && (
+              <div
+                role="alert"
+                className="bg-red-50 border border-red-200 text-red-600 text-sm rounded-lg px-4 py-2"
+              >
+                {error}
               </div>
+            )}
 
-              <button
-                type="submit"
-                disabled={loading}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
-              >
-                <KeyRound size={15} />
-                {loading ? "Sending reset link..." : "Send Reset Link"}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setForgotMode(false);
-                  setError("");
-                  setResetMessage("");
-                }}
-                className="w-full text-center text-xs text-muted-foreground hover:text-foreground"
-              >
-                Back to sign in
-              </button>
-            </form>
-          ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
+
+              {/* Email */}
               <div className="flex flex-col gap-1">
-                <label className="text-xs font-medium text-foreground">
+                <label htmlFor="login-email" className="text-xs font-medium text-foreground">
                   Email <span className="text-red-500">*</span>
                 </label>
                 <input
+                  id="login-email"
                   type="email"
+                  autoComplete="username"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@pocomat.com"
-                  autoComplete="email"
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="w-full px-3 py-2 text-sm border border-border rounded-lg bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                 />
               </div>
 
+              {/* Password */}
               <div className="flex flex-col gap-1">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-medium text-foreground">
-                    Password <span className="text-red-500">*</span>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setForgotMode(true);
-                      setResetEmail(email);
-                      setError("");
-                    }}
-                    className="text-xs text-primary hover:underline"
-                  >
-                    Forgot password?
-                  </button>
-                </div>
+                <label htmlFor="login-password" className="text-xs font-medium text-foreground">
+                  Password <span className="text-red-500">*</span>
+                </label>
                 <div className="relative">
                   <input
+                    id="login-password"
                     type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Enter your password"
-                    autoComplete="current-password"
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 pr-10 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    className="w-full px-3 py-2 pr-10 text-sm border border-border rounded-lg bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                     aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   >
                     {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                   </button>
                 </div>
               </div>
 
+              {/* Submit */}
               <button
                 type="submit"
                 disabled={loading}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-primary text-primary-foreground text-sm font-medium rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
               >
                 {loading ? (
                   "Signing in..."
@@ -266,29 +240,27 @@ export default function LoginPage() {
                   </>
                 )}
               </button>
-            </form>
-          )}
-        </div>
 
-        {process.env.NODE_ENV !== "production" ? (
-          <div className="mt-4 space-y-1 rounded-lg bg-muted p-3 text-xs text-muted-foreground">
-            <p className="font-medium text-foreground">Development seeded accounts:</p>
-            <p>
-              Admin: <span className="font-mono">admin@pocomat.com</span>
-            </p>
-            <p>
-              Manager: <span className="font-mono">maya.manager@pocomat.com</span>
-            </p>
-            <p>
-              Employee: <span className="font-mono">bikash.dev@pocomat.com</span>
-            </p>
-            <p>
-              Password: <span className="font-mono">DevPassword!123</span>
-            </p>
+            </form>
           </div>
-        ) : null}
-      </div>
-      )}
+
+          {/* Hint for testing */}
+          <div className="mt-4 bg-muted rounded-lg p-3 text-xs text-muted-foreground space-y-1">
+            <p className="font-medium text-foreground">Development accounts:</p>
+            <p>Admin: <span className="font-mono">admin@pocomat.com</span></p>
+            <p>Employee: <span className="font-mono">bikash.dev@pocomat.com</span></p>
+            <p className="text-muted-foreground">Password: <span className="font-mono">DevPassword!123</span></p>
+          </div>
+
+        </div>
+      </main>
+
+      {/* Contributors only, like the dashboard footer */}
+      <footer className="border-t border-border px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 text-center text-xs text-muted-foreground">
+        <ContributorsList />
+      </footer>
+
+      <WelcomePopup />
     </div>
   );
 }
