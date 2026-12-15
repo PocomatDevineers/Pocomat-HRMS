@@ -59,7 +59,7 @@ export default function EditProfileClient({ user }: { user: UserProfile }) {
   }
 
   return (
-    <div className="py-4 max-w-2xl w-full space-y-5">
+    <div className="w-full space-y-5">
 
       {/* ── Page header ─────────────────────────────────── */}
       <div>
@@ -75,10 +75,10 @@ export default function EditProfileClient({ user }: { user: UserProfile }) {
         </p>
       </div>
 
-      <form onSubmit={handleSave} className="space-y-5">
+      <form onSubmit={handleSave} className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
 
         {/* ── Avatar preview card ──────────────────────── */}
-        <div className="bg-card border border-border rounded-2xl shadow-sm">
+        <div className="bg-card border border-border rounded-2xl shadow-sm lg:col-span-1">
           <div className="h-20 bg-gradient-to-r from-primary to-emerald-500 rounded-t-2xl relative overflow-hidden">
             <div className="absolute -top-6 -right-6 w-28 h-28 rounded-full bg-white/10 pointer-events-none" />
             <div className="absolute top-3 right-20 w-12 h-12 rounded-full bg-white/10 pointer-events-none" />
@@ -97,6 +97,9 @@ export default function EditProfileClient({ user }: { user: UserProfile }) {
             </div>
           </div>
         </div>
+
+        {/* ── Personal Information + Account + Actions ─── */}
+        <div className="lg:col-span-2 space-y-5">
 
         {/* ── Personal Information ─────────────────────── */}
         <div className="bg-card border border-border rounded-2xl p-6 shadow-sm space-y-5">
@@ -193,6 +196,8 @@ export default function EditProfileClient({ user }: { user: UserProfile }) {
             {saving ? "Saving…" : "Save Changes"}
           </button>
         </div>
+
+        </div> {/* end lg:col-span-2 */}
       </form>
     </div>
   );

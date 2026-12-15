@@ -89,7 +89,7 @@ function LeaveHistoryContent() {
   };
 
   return (
-    <div className="space-y-6 p-4 md:p-6 lg:p-8">
+    <div className="space-y-6 w-full">
       <PageHeader
         title="Leave History"
         description="View and manage all your leave requests"

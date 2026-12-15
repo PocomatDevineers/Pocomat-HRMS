@@ -2,11 +2,10 @@ import DepartmentListClient from './DepartmentListClient'
 
 export default function EmployeeDepartmentsPage() {
   return (
-    <div className="p-4 sm:p-6 md:p-8 max-w-5xl">
+    <div className="w-full">
 
       {/* Header section */}
       <div className="relative mb-8">
-        {/* Decorative illustration — hidden on mobile, shown md+ */}
         <div className="absolute right-0 top-0 hidden md:block pointer-events-none" aria-hidden>
           <svg width="180" height="110" viewBox="0 0 180 110" fill="none">
             <rect x="60" y="10" width="28" height="28" rx="4" fill="#BBF1D2" fillOpacity="0.7" />
@@ -23,7 +22,6 @@ export default function EmployeeDepartmentsPage() {
           </svg>
         </div>
 
-        {/* Content — padded right on md+ to avoid SVG overlap */}
         <div className="md:pr-48">
           <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-secondary border border-primary/20 text-xs font-semibold text-primary mb-3">
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>

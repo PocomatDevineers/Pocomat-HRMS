@@ -294,7 +294,7 @@ export default function EmployeeDashboardClient({
   ];
 
   return (
-    <div className="py-4 space-y-5 max-w-5xl">
+    <div className="py-4 space-y-5 w-full">
       {/* ── Greeting banner ── */}
       <div className="relative overflow-hidden rounded-2xl bg-linear-to-r from-primary to-emerald-500 px-6 py-5 shadow-sm">
         <div className="absolute -top-6 -right-6 w-32 h-32 rounded-full bg-white/10 pointer-events-none" />

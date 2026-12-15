@@ -82,7 +82,7 @@ export default function EmployeeLeavePage() {
   };
 
   return (
-    <div className="space-y-6 p-4 md:p-6 lg:p-8">
+    <div className="space-y-6 w-full">
       <PageHeader
         title="My Leave"
         description="View your leave balances and manage requests"
@@ -94,7 +94,9 @@ export default function EmployeeLeavePage() {
         }
       />
 
-      <LeaveStatsCards variant="employee" stats={stats} />
+      <div className="mt-2">
+        <LeaveStatsCards variant="employee" stats={stats} />
+      </div>
 
       <LeaveBalanceGrid />
 

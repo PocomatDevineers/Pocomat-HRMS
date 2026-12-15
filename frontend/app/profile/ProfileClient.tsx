@@ -125,7 +125,7 @@ export default function ProfileClient({ user: initialUser }: { user: UserProfile
   ];
 
   return (
-    <div className="py-4 max-w-2xl w-full space-y-5">
+    <div className="w-full space-y-5">
 
       {/* ── Page header ─────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
@@ -163,8 +163,11 @@ export default function ProfileClient({ user: initialUser }: { user: UserProfile
         </div>
       )}
 
-      {/* ── Hero card ────────────────────────────────────── */}
-      <div className="bg-card border border-border rounded-2xl shadow-sm">
+      {/* ── Hero card + Tabs — side by side on large screens ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+
+        {/* Hero card — takes 1 column */}
+        <div className="bg-card border border-border rounded-2xl shadow-sm lg:col-span-1">
         <div className="h-24 bg-gradient-to-r from-primary to-emerald-500 rounded-t-2xl relative overflow-hidden">
           <div className="absolute -top-8 -right-8 w-32 h-32 rounded-full bg-white/10 pointer-events-none" />
           <div className="absolute top-4 right-24 w-16 h-16 rounded-full bg-white/10 pointer-events-none" />
@@ -228,8 +231,8 @@ export default function ProfileClient({ user: initialUser }: { user: UserProfile
         </div>
       </div>
 
-      {/* ── Tabs card ────────────────────────────────────── */}
-      <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm">
+      {/* ── Tabs card — takes 2 columns ── */}
+      <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm lg:col-span-2">
         <div className="flex border-b border-border overflow-x-auto">
           {tabs.map((t) => (
             <button
@@ -266,6 +269,8 @@ export default function ProfileClient({ user: initialUser }: { user: UserProfile
           {tab === "departments" && <DepartmentsSection departments={user.departments} />}
         </div>
       </div>
+
+      </div> {/* end grid */}
 
       {/* ── Change Password Modal ────────────────────────── */}
       {showPasswordModal && (

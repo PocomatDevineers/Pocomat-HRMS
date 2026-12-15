@@ -32,7 +32,7 @@ interface LeaveDetailPageProps {
   params: Promise<{ id: string }>;
 }
 
-const PAGE_CLASS = "space-y-6 p-4 md:p-6 lg:p-8";
+const PAGE_CLASS = "space-y-6 w-full";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
