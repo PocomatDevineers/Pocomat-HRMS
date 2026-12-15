@@ -49,7 +49,7 @@ export function buildNav(user: SessionUser): NavItem[] {
           ]
         : undefined,
     },
-    { label: "My Projects", href: `${base}/projects`, icon: FolderKanban },
+    { label: isAdmin ? "Projects" : "My Projects", href: `${base}/projects`, icon: FolderKanban },
   );
 
   // Employee-only features

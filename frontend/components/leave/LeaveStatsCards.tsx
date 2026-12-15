@@ -141,7 +141,7 @@ export function LeaveStatsCards(props: LeaveStatsCardsProps) {
   if (cards.length === 0) return null;
 
   return (
-    <div className={`grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4 ${className}`}>
+    <div className={`grid w-full grid-cols-2 gap-3 md:gap-4 ${cards.length === 4 ? "lg:grid-cols-4" : cards.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-2"} ${className}`}>
       {cards}
     </div>
   );

@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback } from "react";
-import { PageHeader } from "@/components/shared/pageHeader";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LeaveCalendar } from "@/components/leave/LeaveCalendar";
 import { useAsync } from "@/hooks/useAsync";
@@ -41,12 +40,7 @@ export default function EmployeeCalendarPage() {
   };
 
   return (
-    <div className="space-y-6 p-4 md:p-6 lg:p-8">
-      <PageHeader
-        title="Leave Calendar"
-        description="View your approved and pending leave on the calendar"
-      />
-
+    <div className="space-y-6 w-full">
       {renderCalendar()}
     </div>
   );

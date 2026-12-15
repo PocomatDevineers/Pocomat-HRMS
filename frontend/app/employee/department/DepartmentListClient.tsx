@@ -139,7 +139,7 @@ export default function DepartmentListClient() {
           <p className="text-sm">No departments match your search.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((dept) => (
             <DepartmentCard key={dept.id} department={dept} role="employee" />
           ))}

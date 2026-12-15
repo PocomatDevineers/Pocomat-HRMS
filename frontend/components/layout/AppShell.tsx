@@ -246,7 +246,7 @@ export function AppShell({
         
 
         {/* flex-1 pushes the footer down; your original spacing is kept */}
-        <main className="w-full min-w-0 flex-1 space-y-6 px-6 py-8 md:px-8 lg:px-10">
+        <main className="w-full min-w-0 flex-1 space-y-6 px-4 py-6 md:px-6 lg:px-8">
           {children}
         </main>
 

@@ -28,7 +28,6 @@ interface LeaveRequestFormProps {
   className?: string;
 }
 
-const FIELD_HEIGHT = "h-11 md:h-9";
 const MAX_FILES = CLIENT_POLICY.leave.documentMaxFiles;
 const MAX_BYTES = CLIENT_POLICY.leave.documentMaxBytes;
 const MAX_MB = Math.round(MAX_BYTES / (1024 * 1024));
@@ -207,20 +206,23 @@ export function LeaveRequestForm({
     <form
       onSubmit={handleSubmit}
       noValidate
-      className={`space-y-4 md:space-y-5 ${className}`}
+      className={`space-y-6 ${className}`}
     >
       {nonFieldError ? (
         <div
-          className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+          className="flex items-center gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive"
           role="alert"
         >
+          <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>
+          </svg>
           {nonFieldError}
         </div>
       ) : null}
 
-      {/* Leave type */}
+      {/* ── Leave type ── */}
       <div className="space-y-2">
-        <Label htmlFor="leaveTypeId">
+        <Label htmlFor="leaveTypeId" className="text-sm font-semibold">
           Leave type <span className="text-destructive">*</span>
         </Label>
         <Select
@@ -229,6 +231,7 @@ export function LeaveRequestForm({
         >
           <SelectTrigger
             id="leaveTypeId"
+            className="h-11"
             aria-invalid={!!errors.leaveTypeId}
             aria-describedby={errors.leaveTypeId ? "leaveTypeId-error" : undefined}
           >
@@ -247,41 +250,64 @@ export function LeaveRequestForm({
           </SelectContent>
         </Select>
         {errors.leaveTypeId && (
-          <p id="leaveTypeId-error" className="text-sm text-destructive" role="alert">
+          <p id="leaveTypeId-error" className="text-xs text-destructive" role="alert">
             {errors.leaveTypeId}
           </p>
         )}
       </div>
 
+      {/* ── Reason category ── */}
+      <div className="space-y-2">
+        <Label htmlFor="reasonCategory" className="text-sm font-semibold">
+          Reason category <span className="text-destructive">*</span>
+        </Label>
+        <Select
+          value={formData.reasonCategory}
+          onValueChange={(value) => handleChange("reasonCategory", value)}
+        >
+          <SelectTrigger id="reasonCategory" className="h-11">
+            <SelectValue placeholder="Select reason category" />
+          </SelectTrigger>
+          <SelectContent>
+            {REASON_CATEGORY_ITEMS.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* ── Dates ── */}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor="startDate">
+          <Label htmlFor="startDate" className="text-sm font-semibold">
             Start date <span className="text-destructive">*</span>
           </Label>
           <Input
             type="date"
             id="startDate"
-            className={FIELD_HEIGHT}
+            className="h-11"
             value={formData.startDate}
             onChange={(e) => handleChange("startDate", e.target.value)}
             aria-invalid={!!errors.startDate}
             aria-describedby={errors.startDate ? "startDate-error" : undefined}
           />
           {errors.startDate ? (
-            <p id="startDate-error" className="text-sm text-destructive" role="alert">
+            <p id="startDate-error" className="text-xs text-destructive" role="alert">
               {errors.startDate}
             </p>
           ) : null}
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="endDate">
+          <Label htmlFor="endDate" className="text-sm font-semibold">
             End date <span className="text-destructive">*</span>
           </Label>
           <Input
             type="date"
             id="endDate"
-            className={FIELD_HEIGHT}
+            className="h-11"
             value={formData.endDate}
             disabled={formData.isHalfDay}
             onChange={(e) => handleChange("endDate", e.target.value)}
@@ -290,35 +316,33 @@ export function LeaveRequestForm({
             min={formData.startDate || undefined}
           />
           {errors.endDate ? (
-            <p id="endDate-error" className="text-sm text-destructive" role="alert">
+            <p id="endDate-error" className="text-xs text-destructive" role="alert">
               {errors.endDate}
             </p>
           ) : null}
         </div>
       </div>
 
-      <div className="space-y-1">
-        <div className="flex min-h-11 items-center gap-3 md:min-h-0">
-          <input
-            type="checkbox"
-            id="isHalfDay"
-            checked={formData.isHalfDay}
-            onChange={(e) => handleChange("isHalfDay", e.target.checked)}
-            className="h-5 w-5 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:h-4 md:w-4"
-          />
-          <Label htmlFor="isHalfDay" className="cursor-pointer font-normal">
-            This is a half-day leave (single day only)
-          </Label>
-        </div>
+      {/* ── Half day ── */}
+      <div className="flex items-center gap-3 rounded-xl border border-border bg-muted/40 px-4 py-3">
+        <input
+          type="checkbox"
+          id="isHalfDay"
+          checked={formData.isHalfDay}
+          onChange={(e) => handleChange("isHalfDay", e.target.checked)}
+          className="h-4 w-4 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        />
+        <Label htmlFor="isHalfDay" className="cursor-pointer text-sm font-normal text-foreground">
+          This is a half-day leave <span className="text-muted-foreground">(single day only)</span>
+        </Label>
         {errors.isHalfDay ? (
-          <p className="text-sm text-destructive" role="alert">
-            {errors.isHalfDay}
-          </p>
+          <p className="ml-auto text-xs text-destructive" role="alert">{errors.isHalfDay}</p>
         ) : null}
       </div>
 
+      {/* ── Reason ── */}
       <div className="space-y-2">
-        <Label htmlFor="reason">
+        <Label htmlFor="reason" className="text-sm font-semibold">
           Reason <span className="text-destructive">*</span>{" "}
           <span className="text-xs font-normal text-muted-foreground">
             (min {policy.leave.reason_min_length} characters)
@@ -328,9 +352,10 @@ export function LeaveRequestForm({
           id="reason"
           value={formData.reason}
           onChange={(e) => handleChange("reason", e.target.value)}
-          placeholder={`Briefly explain the reason for your leave (at least ${policy.leave.reason_min_length} characters)`}
+          placeholder={`Briefly explain the reason for your leave…`}
           rows={4}
           maxLength={CLIENT_POLICY.leave.reasonMaxLength}
+          className="resize-none"
           aria-invalid={!!errors.reason}
           aria-describedby={errors.reason ? "reason-error" : undefined}
         />
@@ -338,15 +363,14 @@ export function LeaveRequestForm({
           <span id="reason-error" className={errors.reason ? "text-destructive" : undefined}>
             {errors.reason ?? ""}
           </span>
-          <span>
-            {formData.reason.length}/{CLIENT_POLICY.leave.reasonMaxLength}
-          </span>
+          <span>{formData.reason.length}/{CLIENT_POLICY.leave.reasonMaxLength}</span>
         </div>
       </div>
 
-      <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3">
+      {/* ── Proof documents ── */}
+      <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-4">
         <div className="flex items-center justify-between gap-2">
-          <Label htmlFor="proofFiles" className="text-sm font-medium">
+          <Label className="text-sm font-semibold">
             Proof documents{" "}
             {proofRequired ? (
               <span className="text-destructive">*</span>
@@ -354,22 +378,22 @@ export function LeaveRequestForm({
               <span className="font-normal text-muted-foreground">(optional)</span>
             )}
           </Label>
-          <span className="text-xs text-muted-foreground">
-            PDF, JPG, PNG · max {MAX_MB} MB
-          </span>
+          <span className="text-xs text-muted-foreground">PDF, JPG, PNG · max {MAX_MB} MB</span>
         </div>
+
         {formData.reasonCategory === "travel" ? (
           <p className="text-xs text-amber-700 dark:text-amber-300">
             {policy.leave.travel_proof_window_days === 0
-              ? "Requires a hotel bill dated the same day as the leave request (must be uploaded today)."
-              : `Requires a hotel bill uploaded within ${policy.leave.travel_proof_window_days} day(s) of submitting the request.`}
+              ? "Requires a hotel bill dated the same day as the leave request."
+              : `Requires a hotel bill uploaded within ${policy.leave.travel_proof_window_days} day(s).`}
           </p>
         ) : formData.reasonCategory === "sick" ? (
           <p className="text-xs text-muted-foreground">
             Requires a medical bill or a doctor&apos;s reference as proof.
           </p>
         ) : null}
-        <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted">
+
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium hover:bg-muted transition-colors">
           <FileUp className="h-3.5 w-3.5" />
           Attach files ({files.length}/{MAX_FILES})
           <input
@@ -381,17 +405,17 @@ export function LeaveRequestForm({
             onChange={handleFilesSelected}
           />
         </label>
+
         {fileError ? (
-          <p className="text-xs text-destructive" role="alert">
-            {fileError}
-          </p>
+          <p className="text-xs text-destructive" role="alert">{fileError}</p>
         ) : null}
+
         {files.length > 0 ? (
-          <ul className="space-y-1 pt-1">
+          <ul className="space-y-1">
             {files.map((f, idx) => (
               <li
                 key={`${f.name}-${idx}`}
-                className="flex items-center justify-between rounded bg-background px-2.5 py-1 text-xs"
+                className="flex items-center justify-between rounded-lg border border-border bg-background px-3 py-1.5 text-xs"
               >
                 <span className="truncate">{f.name}</span>
                 <button
@@ -408,20 +432,22 @@ export function LeaveRequestForm({
         ) : null}
       </div>
 
-      <div className="rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground">
-        Working days are calculated by the system per calendar month based on company rules (
+      {/* ── Policy note ── */}
+      <div className="rounded-xl border border-border bg-muted/20 px-4 py-3 text-xs text-muted-foreground">
+        Working days are calculated per calendar month based on company rules (
         {formatDayListLabel(policy.working_days)}, {formatDayListLabel(policy.weekly_off_days)} off).
-        {policyLoading ? " Syncing latest policy..." : ""}
+        {policyLoading ? " Syncing latest policy…" : ""}
       </div>
 
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      {/* ── Actions ── */}
+      <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
         {onCancel ? (
           <Button
             type="button"
             variant="outline"
             onClick={onCancel}
             disabled={submitting}
-            className={`${FIELD_HEIGHT} w-full sm:w-auto`}
+            className="h-11 w-full sm:w-auto"
           >
             Cancel
           </Button>
@@ -429,7 +455,7 @@ export function LeaveRequestForm({
         <Button
           type="submit"
           disabled={submitting}
-          className={`${FIELD_HEIGHT} w-full sm:w-auto`}
+          className="h-11 w-full sm:w-auto px-8"
         >
           {submitting ? "Submitting…" : submitLabel}
         </Button>

@@ -12,7 +12,6 @@ import type { LeaveRequestFormValues } from "@/schemas/leaveSchema";
 import { leaveService } from "@/services/leaveService";
 import type { LeaveType } from "@/types/leave";
 import { CheckCircle2 } from "lucide-react";
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
 export default function ApplyLeavePage() {
@@ -37,8 +36,7 @@ export default function ApplyLeavePage() {
     loadLeaveTypes();
   }, []);
 
-  const handleSubmit = async (values: LeaveRequestFormValues) => {
-    console.log("Submitting leave request:", values);
+  const handleSubmit = async (values: LeaveRequestFormValues, files: File[]) => {
     let request;
     try {
       request = await leaveService.createRequest({
@@ -46,31 +44,28 @@ export default function ApplyLeavePage() {
         startDate: values.startDate,
         endDate: values.endDate,
         isHalfDay: values.isHalfDay,
+        reasonCategory: values.reasonCategory,
         reason: values.reason,
       });
-      console.log("Leave request created successfully:", request);
     } catch (err) {
-      console.error("Failed to create leave request:", err);
-      
-      // Check if it's an authentication error
-      if (err instanceof Error && err.message.includes("token")) {
-        toast.error("Your session has expired. Please log in again.");
-        setTimeout(() => {
-          router.push("/login");
-        }, 2000);
-        return;
-      }
-      
       // Field errors go back to the form to display
       if (mapFieldErrors(err) || getNonFieldError(err)) throw err;
       toast.error("Couldn't submit your request. Please try again.");
       return;
     }
 
+    // Upload proof documents if any
+    if (files.length > 0 && request) {
+      try {
+        await Promise.all(files.map((f) => leaveService.uploadDocument(request.id, f)));
+      } catch {
+        toast.error("Request submitted but document upload failed. You can upload proof from your request details.");
+      }
+    }
+
     setSubmitted(true);
     toast.success("Leave request submitted successfully");
-    
-    // Auto-redirect after 3 seconds
+
     setTimeout(() => {
       router.push("/employee/leave/history");
     }, 3000);
@@ -78,12 +73,12 @@ export default function ApplyLeavePage() {
 
   if (submitted) {
     return (
-      <div className="space-y-6 p-4 md:p-6 lg:p-8">
+      <div className="space-y-6 w-full">
         <PageHeader
           title="Leave Request Submitted"
           description="Your request has been sent for approval"
         />
-        <div className="mx-auto max-w-3xl">
+        <div className="w-full">
           <Card>
             <CardContent className="flex flex-col items-center justify-center p-12 text-center space-y-6">
               <div className="flex h-20 w-20 items-center justify-center rounded-full bg-primary/10">
@@ -116,9 +111,9 @@ export default function ApplyLeavePage() {
 
   if (loading) {
     return (
-      <div className="space-y-6 p-4 md:p-6 lg:p-8">
+      <div className="space-y-6 w-full">
         <PageHeader title="Apply for Leave" description="Submit a new leave request" />
-        <div className="mx-auto max-w-3xl">
+        <div className="w-full">
           <Card>
             <CardContent className="flex items-center justify-center p-12">
               <p className="text-muted-foreground">Loading...</p>
@@ -131,9 +126,9 @@ export default function ApplyLeavePage() {
 
   if (error) {
     return (
-      <div className="space-y-6 p-4 md:p-6 lg:p-8">
+      <div className="space-y-6 w-full">
         <PageHeader title="Apply for Leave" description="Submit a new leave request" />
-        <div className="mx-auto max-w-3xl">
+        <div className="w-full">
           <ErrorState
             error={error}
             onRetry={() => window.location.reload()}
@@ -144,16 +139,14 @@ export default function ApplyLeavePage() {
   }
 
   return (
-    <div className="space-y-6 p-4 md:p-6 lg:p-8">
+    <div className="space-y-6 w-full">
       <PageHeader title="Apply for Leave" description="Submit a new leave request" />
 
-      <div className="mx-auto max-w-3xl">
-        <Card>
-          <CardContent className="p-6">
-            <LeaveRequestForm leaveTypes={leaveTypes} onSubmit={handleSubmit} />
-          </CardContent>
-        </Card>
-      </div>
+      <Card className="shadow-sm">
+        <CardContent className="p-6 md:p-8">
+          <LeaveRequestForm leaveTypes={leaveTypes} onSubmit={handleSubmit} />
+        </CardContent>
+      </Card>
     </div>
   );
 }
