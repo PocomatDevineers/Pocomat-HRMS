@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { notificationService } from "@/services/notificationService";
+import { isMockMode } from "@/lib/auth";
 import type { SessionUser } from "@/types/auth";
 import type { NotificationItem } from "@/types/notification";
 

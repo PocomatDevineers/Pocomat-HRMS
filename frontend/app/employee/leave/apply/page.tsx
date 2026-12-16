@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { toast } from "sonner";
 import { LeaveRequestForm } from "@/components/leave/LeaveRequestForm";
 import { ErrorState } from "@/components/shared/ErrorState";
@@ -36,10 +37,9 @@ export default function ApplyLeavePage() {
     loadLeaveTypes();
   }, []);
 
-  const handleSubmit = async (values: LeaveRequestFormValues, files: File[]) => {
-    let request;
+  const handleSubmit = async (values: LeaveRequestFormValues) => {
     try {
-      request = await leaveService.createRequest({
+      await leaveService.createRequest({
         leaveTypeId: values.leaveTypeId,
         startDate: values.startDate,
         endDate: values.endDate,
@@ -52,15 +52,6 @@ export default function ApplyLeavePage() {
       if (mapFieldErrors(err) || getNonFieldError(err)) throw err;
       toast.error("Couldn't submit your request. Please try again.");
       return;
-    }
-
-    // Upload proof documents if any
-    if (files.length > 0 && request) {
-      try {
-        await Promise.all(files.map((f) => leaveService.uploadDocument(request.id, f)));
-      } catch {
-        toast.error("Request submitted but document upload failed. You can upload proof from your request details.");
-      }
     }
 
     setSubmitted(true);

@@ -181,10 +181,10 @@ export function AnalyticsDashboard({ className = "" }: AnalyticsDashboardProps) 
       {/* Loading skeleton */}
       {(loading || !selectedYear) && (
         <div className="space-y-6" aria-busy="true">
-          <div className="h-[300px] animate-pulse rounded-xl bg-muted" />
+          <div className="h-300px animate-pulse rounded-xl bg-muted" />
           <div className="grid gap-6 lg:grid-cols-2">
-            <div className="h-[300px] animate-pulse rounded-xl bg-muted" />
-            <div className="h-[300px] animate-pulse rounded-xl bg-muted" />
+            <div className="h-300px animate-pulse rounded-xl bg-muted" />
+            <div className="h-300px animate-pulse rounded-xl bg-muted" />
           </div>
         </div>
       )}

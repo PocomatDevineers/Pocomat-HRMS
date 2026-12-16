@@ -95,7 +95,7 @@ export default function DepartmentMembersPage() {
         Back to {dept.name}
       </Link>
 
-      <div className="relative mb-7 overflow-hidden rounded-2xl bg-gradient-to-r from-primary to-emerald-500 p-6 shadow-md">
+      <div className="relative mb-7 overflow-hidden rounded-2xl bg-linear-to-r from-primary to-emerald-500 p-6 shadow-md">
         <div className="relative">
           <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-white/70">
             {dept.name}

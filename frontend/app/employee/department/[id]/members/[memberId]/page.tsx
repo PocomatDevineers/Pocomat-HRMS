@@ -105,7 +105,7 @@ export default function EmployeeDepartmentMemberDetailPage() {
       </Link>
 
       <div className="mb-5 overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-        <div className="relative h-24 bg-gradient-to-r from-primary to-emerald-500">
+        <div className="relative h-24 bg-linear-to-r from-primary to-emerald-500">
           <div className="absolute -bottom-8 left-6">
             <div
               className={`flex h-16 w-16 items-center justify-center rounded-full ${bg} text-2xl font-extrabold text-white shadow-md ring-4 ring-card`}

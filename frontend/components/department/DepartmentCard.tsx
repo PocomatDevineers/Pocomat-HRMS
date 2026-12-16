@@ -72,7 +72,7 @@ export default function DepartmentCard({ department, role = 'employee' }: Props)
       : `/employee/department/${department.id}`
 
   return (
-    <div className="group relative bg-card border border-border rounded-2xl overflow-hidden hover:shadow-md transition-all duration-200 flex flex-col min-h-[140px]">
+    <div className="group relative bg-card border border-border rounded-2xl overflow-hidden hover:shadow-md transition-all duration-200 flex flex-col min-h-140px">
       {/* Left green accent bar */}
       <div className="absolute left-0 top-0 bottom-0 w-1 bg-primary rounded-l-2xl" />
 

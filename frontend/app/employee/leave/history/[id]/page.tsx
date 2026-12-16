@@ -53,7 +53,7 @@ function LeaveDetailContent({ params }: LeaveDetailPageProps) {
   const balanceMonth = request?.allocations?.[0]?.month;
   const shouldLoadBalance = Boolean(
     request &&
-      request.requester.id === currentUser.id &&
+      request.requester.id === currentUser?.id &&
       request.leaveType.tracksBalance,
   );
   const { data: balances, reload: reloadBalances } = useMyBalance(
@@ -69,11 +69,20 @@ function LeaveDetailContent({ params }: LeaveDetailPageProps) {
     </Button>
   );
 
+  if (!currentUser) {
+    return (
+      <div className={PAGE_CLASS}>
+        <PageHeader title="Leave Request" actions={backButton} />
+        <ErrorState message="Authentication required" onRetry={() => router.push("/login")} />
+      </div>
+    );
+  }
+
   if (loading && !request) {
     return (
       <div className={PAGE_CLASS}>
         <div className="h-16 animate-pulse rounded-lg bg-muted" />
-        <div className="h-[400px] animate-pulse rounded-lg bg-muted" />
+        <div className="h-400px animate-pulse rounded-lg bg-muted" />
       </div>
     );
   }

@@ -46,6 +46,10 @@ export default function AdminProposalsPage() {
 
   const { data, loading, error, reload } = useAllProposals(filters);
   const proposals = data?.results ?? [];
+  
+  if (!currentUser) {
+    return <ErrorState message="Authentication required" onRetry={() => window.location.href = "/login"} />;
+  }
 
   function openReviewDialog(proposal: ProjectProposal) {
     setReviewingProposal(proposal);
@@ -55,7 +59,7 @@ export default function AdminProposalsPage() {
   }
 
   async function handleReview() {
-    if (!reviewingProposal) return;
+    if (!reviewingProposal || !currentUser) return;
 
     setActionPending(true);
     setActionError(null);

@@ -33,7 +33,12 @@ export default function MyProposalsPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const { data, loading, error, reload } = useMyProposals(filters, currentUser.id);
+  const { data, loading, error, reload } = useMyProposals(filters, currentUser?.id ?? "");
+  
+  if (!currentUser) {
+    return null;
+  }
+  
   const proposals = data?.results ?? [];
 
   async function handleCreate(values: CreateProposalPayload) {

@@ -73,7 +73,7 @@ export default function DepartmentTable({ departments, onArchive }: Props) {
       {/* Table — horizontally scrollable on mobile */}
       <div className="bg-card border border-border rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
-        <table className="w-full text-sm min-w-[600px]">
+        <table className="w-full text-sm min-w-600px">
           <thead>
             <tr className="border-b border-border text-muted-foreground text-xs font-semibold uppercase tracking-wide">
               <th className="text-left px-5 py-3">Department</th>

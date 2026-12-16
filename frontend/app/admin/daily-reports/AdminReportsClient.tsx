@@ -414,7 +414,7 @@ function CalendarView({ reports }: { reports: DailyReport[] }) {
                          r.reviewStatus === "needs_changes" ? "Changes" : "Pending"}
                       </span>
                       {r.project && (
-                        <span className="ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded border text-blue-700 border-blue-200 bg-blue-50 truncate max-w-[50px]">
+                        <span className="ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded border text-blue-700 border-blue-200 bg-blue-50 truncate max-w-12.5">
                           {r.project.name.slice(0, 4)}
                         </span>
                       )}
@@ -529,7 +529,7 @@ export default function AdminReportsClient() {
     <div className="space-y-5 w-full">
 
       {/* ── Hero banner ── */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-primary to-emerald-500 px-6 py-5 shadow-sm">
+      <div className="relative overflow-hidden rounded-2xl bg-linear-to-r from-primary to-emerald-500 px-6 py-5 shadow-sm">
         <div className="absolute inset-0 opacity-20 pointer-events-none">
           <svg className="absolute bottom-0 left-0 w-full" viewBox="0 0 400 60" preserveAspectRatio="none" fill="white">
             <path d="M0 60 L80 15 L160 35 L240 5 L320 30 L400 0 L400 60 Z" opacity="0.3"/>
@@ -686,7 +686,7 @@ export default function AdminReportsClient() {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm min-w-[700px]">
+              <table className="w-full text-sm min-w-175">
                 <thead>
                   <tr className="border-b border-border bg-muted/10">
                     {["#","Employee","Department","Report Summary","Status","Submitted At","Actions"].map(h => (
@@ -727,7 +727,7 @@ export default function AdminReportsClient() {
                         <td className="px-4 py-3.5">
                           <DeptBadge name={r.project?.name ?? null} />
                         </td>
-                        <td className="px-4 py-3.5 max-w-[180px]">
+                        <td className="px-4 py-3.5 max-w-45">
                           <p className="text-xs text-foreground truncate">{snippet}</p>
                         </td>
                         <td className="px-4 py-3.5"><ReviewBadge status={r.reviewStatus}/></td>

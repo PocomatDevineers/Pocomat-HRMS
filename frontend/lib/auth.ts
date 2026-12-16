@@ -199,22 +199,6 @@ export function isAuthenticated(): boolean {
   return getSessionUser() !== null;
 }
 
-/** 
- * Mock mode has been removed. This function always returns false.
- * @deprecated Mock mode is no longer supported
- */
-export function isMockMode(): boolean {
-  return false;
-}
-
-/**
- * Sync auth from user profile has been removed.
- * @deprecated This function is no longer needed
- */
-export function syncAuthFromUserProfile(): void {
-  // No-op: function removed but kept for compatibility
-}
-
 /** For useSyncExternalStore: re-run when the session changes in this tab or another. */
 export function subscribeToSession(onChange: () => void): () => void {
   if (typeof window === "undefined") return () => {};
@@ -227,10 +211,10 @@ export function subscribeToSession(onChange: () => void): () => void {
 }
 
 /* ------------------------------------------------------------------ */
-/* Mock mode — always false now that the real backend is running       */
+/* Mock mode — controlled by environment variable                      */
 /* ------------------------------------------------------------------ */
 
-/** @deprecated Mock mode is disabled. Always returns false. */
+/** Returns true if mock mode is enabled via NEXT_PUBLIC_USE_MOCK_API */
 export function isMockMode(): boolean {
   return process.env.NEXT_PUBLIC_USE_MOCK_API === "true";
 }

@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { isMockMode } from "@/lib/auth";
 import { getSessionUser } from "@/lib/auth";
 
 export default function DailyReportsRedirectPage() {

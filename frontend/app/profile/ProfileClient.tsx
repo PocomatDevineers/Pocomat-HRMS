@@ -43,10 +43,12 @@ export default function ProfileClient({ user: initialUser }: { user: UserProfile
   const [tab, setTab] = useState<Tab>("overview");
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
+  const [showPhotoModal, setShowPhotoModal] = useState(false);
   const [editingPersonal, setEditingPersonal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   const [form, setForm] = useState<UpdateProfilePayload>({
     first_name: p?.first_name ?? "",
@@ -166,17 +168,29 @@ export default function ProfileClient({ user: initialUser }: { user: UserProfile
       {/* ── Hero card + Tabs — side by side on large screens ── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
 
-        {/* Hero card — takes 1 column */}
-        <div className="bg-card border border-border rounded-2xl shadow-sm lg:col-span-1">
-        <div className="h-24 bg-gradient-to-r from-primary to-emerald-500 rounded-t-2xl relative overflow-hidden">
+        {/* Hero card — takes 1 column, sticky on large screens */}
+        <div className="bg-card border border-border rounded-2xl shadow-sm lg:col-span-1 lg:sticky lg:top-20">
+        <div className="h-24 bg-linear-to-r from-primary to-emerald-500 rounded-t-2xl relative overflow-hidden">
           <div className="absolute -top-8 -right-8 w-32 h-32 rounded-full bg-white/10 pointer-events-none" />
           <div className="absolute top-4 right-24 w-16 h-16 rounded-full bg-white/10 pointer-events-none" />
           <div className="absolute -bottom-6 left-5 w-20 h-20 rounded-full bg-white/10 pointer-events-none" />
         </div>
         <div className="px-5 pb-5">
           <div className="flex items-start justify-between" style={{ marginTop: "-2.25rem" }}>
-            <div className="w-16 h-16 rounded-full bg-primary flex items-center justify-center text-white text-xl font-extrabold ring-4 ring-card shadow-lg shrink-0 z-10">
-              {initials(p?.first_name ?? "", p?.last_name ?? user.email[0])}
+            <div className="relative group">
+              <div className="w-16 h-16 rounded-full bg-primary flex items-center justify-center text-white text-xl font-extrabold ring-4 ring-card shadow-lg shrink-0 z-10">
+                {initials(p?.first_name ?? "", p?.last_name ?? user.email[0])}
+              </div>
+              <button
+                onClick={() => setShowPhotoModal(true)}
+                className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-md hover:bg-primary/90 transition-colors z-20"
+                title="Change profile photo"
+              >
+                <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                  <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" />
+                  <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" />
+                </svg>
+              </button>
             </div>
             <span className="mt-10 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-secondary text-primary text-xs font-semibold border border-primary/20">
               <span className="w-1.5 h-1.5 rounded-full bg-primary" />
@@ -286,6 +300,32 @@ export default function ProfileClient({ user: initialUser }: { user: UserProfile
           onChange={updateField}
           onSave={handleSave}
           onClose={() => { setShowEditModal(false); setApiError(null); cancelEdit(); }}
+        />
+      )}
+
+      {/* ── Profile Photo Modal ──────────────────────────── */}
+      {showPhotoModal && (
+        <ProfilePhotoModal
+          currentInitials={initials(p?.first_name ?? "", p?.last_name ?? user.email[0])}
+          uploading={uploadingPhoto}
+          onClose={() => setShowPhotoModal(false)}
+          onUpload={async (file: File) => {
+            setUploadingPhoto(true);
+            try {
+              // TODO: Implement photo upload API endpoint
+              console.log("Uploading photo:", file.name);
+              // const formData = new FormData();
+              // formData.append('photo', file);
+              // await updateMyProfilePhoto(formData);
+              // setUser(updated);
+              alert("Photo upload feature will be implemented when the API endpoint is ready.");
+              setShowPhotoModal(false);
+            } catch (err) {
+              alert(getErrorMessage(err));
+            } finally {
+              setUploadingPhoto(false);
+            }
+          }}
         />
       )}
     </div>
@@ -841,3 +881,342 @@ function QuickRow({ icon, label, value }: { icon: React.ReactNode; label: string
 function DeptIcon() { return <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path d="M17 20h5v-2a4 4 0 00-5-3.87M9 20H4v-2a4 4 0 015-3.87M12 12a4 4 0 100-8 4 4 0 000 8z" /></svg>; }
 function CalIcon() { return <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>; }
 function PhoneIcon() { return <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 9.8 19.79 19.79 0 01.5 1.18 2 2 0 012.49-.01h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L6.91 7.09a16 16 0 006 6l.76-.76a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 14.92z" /></svg>; }
+
+// ── Profile Photo Modal ───────────────────────────────────────────────────────
+
+function ProfilePhotoModal({
+  currentInitials,
+  uploading,
+  onClose,
+  onUpload,
+}: {
+  currentInitials: string;
+  uploading: boolean;
+  onClose: () => void;
+  onUpload: (file: File) => void;
+}) {
+  const [preview, setPreview] = useState<string | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [scale, setScale] = useState(1);
+  const [position, setPosition] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+  const imageRef = useState<HTMLDivElement | null>(null);
+
+  function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Validate file type
+    if (!file.type.startsWith("image/")) {
+      alert("Please select an image file");
+      return;
+    }
+
+    // Validate file size (max 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      alert("Image size must be less than 5MB");
+      return;
+    }
+
+    setSelectedFile(file);
+    setPosition({ x: 0, y: 0 });
+
+    // Create preview and calculate initial scale to fit
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const img = new Image();
+      img.onload = () => {
+        // Calculate scale to fit image in circle (128px container)
+        const containerSize = 128;
+        const scale = Math.max(
+          containerSize / img.width,
+          containerSize / img.height
+        );
+        // Start with a scale that fits the image, but cap at 1.0
+        setScale(Math.min(scale, 1.0));
+        setPreview(reader.result as string);
+      };
+      img.src = reader.result as string;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function handleRemove() {
+    setPreview(null);
+    setSelectedFile(null);
+    setScale(1);
+    setPosition({ x: 0, y: 0 });
+  }
+
+  function handleMouseDown(e: React.MouseEvent) {
+    if (!preview) return;
+    setIsDragging(true);
+    setDragStart({
+      x: e.clientX - position.x,
+      y: e.clientY - position.y,
+    });
+  }
+
+  function handleMouseMove(e: React.MouseEvent) {
+    if (!isDragging || !preview) return;
+    setPosition({
+      x: e.clientX - dragStart.x,
+      y: e.clientY - dragStart.y,
+    });
+  }
+
+  function handleMouseUp() {
+    setIsDragging(false);
+  }
+
+  function handleWheel(e: React.WheelEvent) {
+    if (!preview) return;
+    e.preventDefault();
+    const delta = e.deltaY * -0.001;
+    setScale((prev) => Math.min(Math.max(0.2, prev + delta), 3));
+  }
+
+  async function handleUpload() {
+    if (!selectedFile || !preview) return;
+
+    // If user has adjusted position or scale, we need to crop the image
+    if (scale !== 1 || position.x !== 0 || position.y !== 0) {
+      try {
+        const croppedFile = await cropImage(preview, position, scale, selectedFile.name);
+        onUpload(croppedFile);
+      } catch (err) {
+        console.error("Error cropping image:", err);
+        alert("Error processing image. Please try again.");
+      }
+    } else {
+      onUpload(selectedFile);
+    }
+  }
+
+  async function cropImage(
+    imageSrc: string,
+    pos: { x: number; y: number },
+    scaleValue: number,
+    fileName: string
+  ): Promise<File> {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Could not get canvas context"));
+          return;
+        }
+
+        // Set canvas size to desired output (square)
+        const size = 400;
+        canvas.width = size;
+        canvas.height = size;
+
+        // Calculate source dimensions
+        const containerSize = 128; // Size of the preview circle
+        const scaledWidth = img.width * scaleValue;
+        const scaledHeight = img.height * scaleValue;
+
+        // Calculate crop area in original image coordinates
+        const cropScale = size / containerSize;
+        const sourceX = -pos.x * cropScale;
+        const sourceY = -pos.y * cropScale;
+        const sourceWidth = scaledWidth * cropScale;
+        const sourceHeight = scaledHeight * cropScale;
+
+        // Draw the cropped and scaled image
+        ctx.drawImage(
+          img,
+          0,
+          0,
+          img.width,
+          img.height,
+          sourceX,
+          sourceY,
+          sourceWidth,
+          sourceHeight
+        );
+
+        // Convert canvas to blob and then to File
+        canvas.toBlob(
+          (blob) => {
+            if (blob) {
+              const file = new File([blob], fileName, { type: "image/jpeg" });
+              resolve(file);
+            } else {
+              reject(new Error("Could not create blob"));
+            }
+          },
+          "image/jpeg",
+          0.95
+        );
+      };
+      img.onerror = () => reject(new Error("Could not load image"));
+      img.src = imageSrc;
+    });
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ background: "rgba(0,0,0,0.25)", backdropFilter: "blur(4px)" }}
+      onClick={onClose}
+    >
+      <div
+        className="bg-card rounded-3xl shadow-2xl w-full max-w-md"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-start justify-between px-6 pt-6 pb-4 border-b border-border">
+          <div className="flex items-center gap-3">
+            <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-secondary shrink-0">
+              <svg className="w-5 h-5 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <circle cx="9" cy="9" r="2" />
+                <path d="M21 15l-5-5L5 21" />
+              </svg>
+            </div>
+            <div>
+              <p className="text-base font-bold text-foreground">Profile Photo</p>
+              <p className="text-xs text-muted-foreground">Upload a new profile picture</p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-lg hover:bg-muted/50 mt-0.5"
+          >
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="px-6 py-6 space-y-5">
+          {/* Preview with drag & zoom */}
+          <div className="flex flex-col items-center gap-4">
+            <div className="relative">
+              {preview ? (
+                <div
+                  className="w-32 h-32 rounded-full overflow-hidden ring-4 ring-card shadow-lg bg-muted relative"
+                  onWheel={handleWheel}
+                >
+                  <div
+                    ref={(el) => {
+                      if (el && imageRef) {
+                        (imageRef as any).current = el;
+                      }
+                    }}
+                    onMouseDown={handleMouseDown}
+                    onMouseMove={handleMouseMove}
+                    onMouseUp={handleMouseUp}
+                    onMouseLeave={handleMouseUp}
+                    className="absolute inset-0 cursor-move"
+                    style={{ touchAction: "none" }}
+                  >
+                    <img
+                      src={preview}
+                      alt="Preview"
+                      draggable={false}
+                      className="absolute top-1/2 left-1/2 max-w-none select-none"
+                      style={{
+                        transform: `translate(calc(-50% + ${position.x}px), calc(-50% + ${position.y}px)) scale(${scale})`,
+                        transformOrigin: "center",
+                        cursor: isDragging ? "grabbing" : "grab",
+                      }}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="w-32 h-32 rounded-full bg-primary flex items-center justify-center text-white text-3xl font-extrabold ring-4 ring-card shadow-lg">
+                  {currentInitials}
+                </div>
+              )}
+            </div>
+
+            {preview && (
+              <div className="flex flex-col items-center gap-3 w-full">
+                {/* Zoom slider */}
+                <div className="w-full max-w-xs space-y-2">
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span>Zoom</span>
+                    <span>{Math.round(scale * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="20"
+                    max="300"
+                    value={scale * 100}
+                    onChange={(e) => setScale(Number(e.target.value) / 100)}
+                    className="w-full h-2 bg-muted rounded-lg appearance-none cursor-pointer accent-primary"
+                  />
+                </div>
+
+                {/* Instructions */}
+                <p className="text-xs text-muted-foreground text-center">
+                  Drag to reposition • Scroll or use slider to zoom
+                </p>
+
+                {/* Remove button */}
+                <button
+                  onClick={handleRemove}
+                  className="text-xs font-semibold text-destructive hover:underline"
+                >
+                  Remove
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* File input */}
+          <div>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={handleFileSelect}
+              className="hidden"
+              id="photo-upload"
+            />
+            <label
+              htmlFor="photo-upload"
+              className="block w-full cursor-pointer"
+            >
+              <div className="flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border-2 border-dashed border-border hover:border-primary hover:bg-primary/5 transition-colors">
+                <svg className="w-5 h-5 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12" />
+                </svg>
+                <span className="text-sm font-semibold text-foreground">
+                  Choose Photo
+                </span>
+              </div>
+            </label>
+            <p className="text-xs text-muted-foreground text-center mt-2">
+              JPG, PNG, or GIF. Max size 5MB.
+            </p>
+          </div>
+
+          {/* Buttons */}
+          <div className="flex gap-3 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 py-3 rounded-2xl border border-border text-sm font-semibold text-foreground hover:bg-muted/50 transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleUpload}
+              disabled={!selectedFile || uploading}
+              className="flex-1 py-3 rounded-2xl bg-primary text-primary-foreground text-sm font-bold hover:bg-primary/90 disabled:opacity-60 transition-colors shadow-sm"
+            >
+              {uploading ? "Uploading…" : "Upload Photo"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

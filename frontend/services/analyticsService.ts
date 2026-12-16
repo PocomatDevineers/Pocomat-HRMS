@@ -1,4 +1,5 @@
 import { endOfMonth, format, startOfMonth, subMonths } from "date-fns";
+import { isMockMode } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { departmentService } from "@/services/departmentService";
 import { userService } from "@/services/userService";

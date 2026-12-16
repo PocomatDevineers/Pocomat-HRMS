@@ -31,7 +31,7 @@ export default function EmployeeDashboardPage() {
   const router = useRouter();
   const sessionUser = useCurrentUser();
   const year = new Date().getFullYear();
-  const { data: balances } = useMyBalance(year); // real: GET me/leave-balances
+  const { data: balances } = useMyBalance(String(year)); // real: GET me/leave-balances
 
   // Redirect admins to admin dashboard
   useEffect(() => {
@@ -72,9 +72,9 @@ export default function EmployeeDashboardPage() {
   return (
     <EmployeeDashboardClient
       user={user}
-      leaveBalances={leaveBalances}
+      leaveBalances={leaveBalances as any}
       pendingLeaveCount={Math.round((balances ?? []).reduce((s, b) => s + b.pendingDays, 0)) > 0 ? 1 : 0}
-      recentReports={mockReports.slice(0, 3)}
+      recentReports={mockReports.slice(0, 3) as any}
     />
   );
 }

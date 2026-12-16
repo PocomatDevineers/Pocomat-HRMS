@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { getErrorMessage, mapFieldErrors } from "@/lib/errorHelpers";
+import { isMockMode } from "@/lib/auth";
 import { createEmployee, getDepartments as getMockDepartments } from "@/mocks/employeeMockApi";
 import { departmentService } from "@/services/departmentService";
 import { userService } from "@/services/userService";

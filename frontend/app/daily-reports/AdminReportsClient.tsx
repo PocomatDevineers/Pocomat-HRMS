@@ -2,7 +2,7 @@
 
 export default function AdminReportsClient() {
   return (
-    <div className="flex items-center justify-center min-h-[400px]">
+    <div className="flex items-center justify-center min-h-400px">
       <div className="text-center space-y-4">
         <h2 className="text-2xl font-bold">Admin Reports Client</h2>
         <p className="text-muted-foreground">

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { isMockMode } from "@/lib/auth";
 
 export default function HomePage() {
   const router = useRouter();

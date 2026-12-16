@@ -6,6 +6,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { buildNav } from "@/lib/navigation";
 import { authService } from "@/services/authService";
+import { isMockMode, syncAuthFromUserProfile } from "@/lib/auth";
 import type { SessionUser } from "@/types/auth";
 
 const PLACEHOLDER_USER: SessionUser = {

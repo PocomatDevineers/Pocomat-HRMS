@@ -247,7 +247,7 @@ export function NoticeTicker({ notices, intervalMs = DEFAULT_INTERVAL_MS }: Noti
               {openNotice ? `Posted ${formatDate(openNotice.publishedAt, "dd MMM yyyy")}` : ""}
             </DialogDescription>
           </DialogHeader>
-          <p className="whitespace-pre-wrap break-words text-sm">{openNotice?.body}</p>
+          <p className="whitespace-pre-wrap wrap-break-words text-sm">{openNotice?.body}</p>
         </DialogContent>
       </Dialog>
     </>

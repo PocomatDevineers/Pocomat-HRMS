@@ -79,7 +79,7 @@ export default function EditProfileClient({ user }: { user: UserProfile }) {
 
         {/* ── Avatar preview card ──────────────────────── */}
         <div className="bg-card border border-border rounded-2xl shadow-sm lg:col-span-1">
-          <div className="h-20 bg-gradient-to-r from-primary to-emerald-500 rounded-t-2xl relative overflow-hidden">
+          <div className="h-20 bg-linear-to-r from-primary to-emerald-500 rounded-t-2xl relative overflow-hidden">
             <div className="absolute -top-6 -right-6 w-28 h-28 rounded-full bg-white/10 pointer-events-none" />
             <div className="absolute top-3 right-20 w-12 h-12 rounded-full bg-white/10 pointer-events-none" />
           </div>

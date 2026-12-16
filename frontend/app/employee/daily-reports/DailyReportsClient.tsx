@@ -570,7 +570,7 @@ export default function DailyReportsClient() {
 
         {/* Table */}
         <div className="overflow-x-auto">
-          <table className="w-full text-sm min-w-[640px]">
+          <table className="w-full text-sm min-w-640px">
             <thead>
               <tr className="border-b border-border bg-muted/20">
                 <th className="text-left px-4 py-3 text-xs font-bold text-muted-foreground w-8">#</th>
@@ -623,7 +623,7 @@ export default function DailyReportsClient() {
                       <p className="text-xs font-semibold text-foreground">{date}</p>
                       <p className="text-[11px] text-muted-foreground mt-0.5">{day} · {time}</p>
                     </td>
-                    <td className="px-4 py-3.5 max-w-[220px]">
+                    <td className="px-4 py-3.5 max-w-220px">
                       <p className="text-xs font-semibold text-foreground truncate">{title}</p>
                       {snippet && <p className="text-[11px] text-muted-foreground mt-0.5 truncate">{snippet}</p>}
                     </td>

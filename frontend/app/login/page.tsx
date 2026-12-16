@@ -32,24 +32,20 @@ async function login(email: string, password: string): Promise<AuthUser> {
 
   if (!res.ok) throw new Error(await readErrorMessage(res, "Login failed"));
 
-    const data = await res.json();
-    console.log("Login successful, user role:", data.user?.role);
-    
-    return {
-      id: data.user.id,
-      email: data.user.email,
-      employee_id: data.user.employee_id,
-      role: data.user.role as "admin" | "employee" | "intern" | "student",
-      full_name: data.user.full_name,
-      is_approver: data.user.is_approver,
-      must_change_password: data.user.must_change_password,
-      access: data.access,
-      refresh: data.refresh,
-    };
-  } catch (err) {
-    console.error("Login error:", err);
-    throw err;
-  }
+  const data = await res.json();
+  console.log("Login successful, user role:", data.user?.role);
+  
+  return {
+    id: data.user.id,
+    email: data.user.email,
+    employee_id: data.user.employee_id,
+    role: data.user.role as "admin" | "employee" | "intern" | "student",
+    full_name: data.user.full_name,
+    is_approver: data.user.is_approver,
+    must_change_password: data.user.must_change_password,
+    access: data.access,
+    refresh: data.refresh,
+  };
 }
 
 export default function LoginPage() {

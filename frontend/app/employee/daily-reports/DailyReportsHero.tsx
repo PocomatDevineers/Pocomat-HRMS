@@ -2,7 +2,7 @@
 
 export default function DailyReportsHero({ onNewReport }: { onNewReport: () => void }) {
   return (
-    <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-primary via-emerald-600 to-emerald-500 px-6 py-6 shadow-md">
+    <div className="relative overflow-hidden rounded-2xl bg-linear-to-r from-primary via-emerald-600 to-emerald-500 px-6 py-6 shadow-md">
       <div className="absolute inset-0 opacity-20 pointer-events-none">
         <svg className="absolute bottom-0 left-0 w-full" viewBox="0 0 400 80" preserveAspectRatio="none" fill="white">
           <path d="M0 80 L80 20 L160 50 L240 10 L320 40 L400 0 L400 80 Z" opacity="0.3" />

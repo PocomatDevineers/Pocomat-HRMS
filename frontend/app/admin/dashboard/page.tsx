@@ -74,8 +74,8 @@ export default function AdminDashboardPage() {
         pendingProposals: 2,
       });
       setDeptAnalytics([
-        { departmentId: "1", departmentName: "Engineering", memberCount: 15, activeProjects: 4, leaveUtilizationRate: 0 },
-        { departmentId: "2", departmentName: "Design", memberCount: 8, activeProjects: 2, leaveUtilizationRate: 0 },
+        { departmentId: "1", departmentName: "Engineering", memberCount: 15, activeProjects: 4, pendingLeaveRequests: 0, leaveUtilizationRate: 0 },
+        { departmentId: "2", departmentName: "Design", memberCount: 8, activeProjects: 2, pendingLeaveRequests: 0, leaveUtilizationRate: 0 },
       ]);
       setProjectStatus([
         { status: "planning", count: 2, percentage: 16.7 },

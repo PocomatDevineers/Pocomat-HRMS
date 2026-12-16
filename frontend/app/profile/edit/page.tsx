@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, isMockMode } from "@/lib/auth";
 
 export default function EditProfileRedirectPage() {
   const router = useRouter();
