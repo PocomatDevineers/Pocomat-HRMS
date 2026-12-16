@@ -136,3 +136,35 @@
     @apply font-sans;
   }
 }
+
+/* ── Scrollbar: transparent track, thumb appears only while scrolling ── */
+
+/* Firefox */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 0.3s;
+}
+*:hover {
+  scrollbar-color: rgba(52, 178, 123, 0.45) transparent;
+}
+
+/* Webkit (Chrome, Safari, Edge) */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+  transition: background 0.3s;
+}
+*:hover::-webkit-scrollbar-thumb {
+  background: rgba(52, 178, 123, 0.45);
+}
+*:hover::-webkit-scrollbar-thumb:hover {
+  background: rgba(23, 107, 71, 0.7);
+}
