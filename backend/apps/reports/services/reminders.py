@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 
@@ -12,6 +13,8 @@ from core.services import business_timezone
 from notifications.models import NotificationType
 from notifications.services import notify_many, render_report_reminder
 from reports.models import DailyReport, ReportReminderLog, ReportStatus
+
+logger = logging.getLogger(__name__)
 
 MAX_EMAIL_ERROR_LENGTH = 255
 
@@ -294,9 +297,16 @@ def send_missing_report_reminders(
                 log.updated_at = effective_now
                 sent_count += 1
             except Exception as exc:
-                log.email_error = _sanitize_email_error(exc)
+                sanitized_error = _sanitize_email_error(exc)
+                log.email_error = sanitized_error
                 log.updated_at = effective_now
                 failed_count += 1
+                logger.warning(
+                    "Failed to send daily report reminder email for user_id=%s on %s: %s",
+                    user.id,
+                    target_date.isoformat(),
+                    sanitized_error,
+                )
                 try:
                     connection.close()
                 except Exception:

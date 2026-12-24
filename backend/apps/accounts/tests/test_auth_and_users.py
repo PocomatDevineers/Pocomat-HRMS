@@ -416,6 +416,69 @@ class TestPasswordResetFlow:
         assert resp.status_code == 400
         assert resp.json()["error"]["code"] == "invalid_reset_token"
 
+    def test_password_reset_smtp_failure_returns_same_200_and_logs_without_secrets(
+        self, api_client, monkeypatch, caplog
+    ):
+        import logging
+
+        create_user(email="smtp.fail@gmail.com", password="OldPassword!123")
+        nonexistent_resp = api_client.post(
+            "/api/v1/auth/password/reset/request",
+            {"email": "missing.user@gmail.com"},
+            format="json",
+        )
+        assert nonexistent_resp.status_code == 200
+
+        def _failing_send_mail(*args, **kwargs):
+            raise ConnectionError("SMTP auth rejected for super-secret-app-password-9999")
+
+        monkeypatch.setattr("accounts.services.auth.send_mail", _failing_send_mail)
+
+        with caplog.at_level(logging.ERROR, logger="accounts.services.auth"):
+            resp = api_client.post(
+                "/api/v1/auth/password/reset/request",
+                {"email": "smtp.fail@gmail.com"},
+                format="json",
+            )
+
+        assert resp.status_code == 200
+        assert resp.json() == nonexistent_resp.json()
+        assert any("ConnectionError" in rec.getMessage() for rec in caplog.records)
+        combined_logs = " ".join(rec.getMessage() for rec in caplog.records)
+        assert "super-secret-app-password-9999" not in combined_logs
+        assert "token=" not in combined_logs
+        assert "reset-password" not in combined_logs
+
+    def test_password_reset_async_dispatch_does_not_block_request(self, api_client, monkeypatch):
+        import threading
+        import time
+
+        create_user(email="async.reset@gmail.com", password="OldPassword!123")
+        called = threading.Event()
+        captured: dict[str, object] = {}
+
+        def _slow_send_mail(*args, **kwargs):
+            time.sleep(0.35)
+            captured["recipient_list"] = kwargs.get("recipient_list")
+            called.set()
+            return 1
+
+        monkeypatch.setattr("accounts.services.auth.send_mail", _slow_send_mail)
+
+        with override_settings(EMAIL_SEND_ASYNC=True):
+            started = time.monotonic()
+            resp = api_client.post(
+                "/api/v1/auth/password/reset/request",
+                {"email": "async.reset@gmail.com"},
+                format="json",
+            )
+            elapsed = time.monotonic() - started
+
+        assert resp.status_code == 200
+        assert elapsed < 0.25, f"Expected async dispatch to return quickly, took {elapsed:.3f}s"
+        assert called.wait(timeout=2.0), "Background email send did not run"
+        assert captured["recipient_list"] == ["async.reset@gmail.com"]
+
 
 @pytest.mark.django_db
 class TestRateLimiting:

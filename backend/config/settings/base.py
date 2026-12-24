@@ -11,6 +11,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from .email_config import build_email_settings
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 # Since this file is at config/settings/base.py, parent.parent.parent points to backend/
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -310,42 +312,18 @@ EMPLOYEE_ID_GENERATOR = os.getenv(
     "accounts.services.identity.default_employee_id_generator",
 )
 
-DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "noreply@pocomat.com")
+_EMAIL_SETTINGS = build_email_settings(os.environ)
+
+DEFAULT_FROM_EMAIL = _EMAIL_SETTINGS["default_from_email"]
 FRONTEND_BASE_URL = os.getenv("FRONTEND_BASE_URL", "").strip().rstrip("/")
 PASSWORD_RESET_URL_TEMPLATE = os.getenv(
     "PASSWORD_RESET_URL_TEMPLATE",
     "http://localhost:3000/reset-password?uid={uid}&token={token}",
 )
 
-# Email / Mailers configuration (Django 6.1 MAILERS built from standard EMAIL_* env vars)
-_EMAIL_BACKEND = (
-    os.getenv("EMAIL_BACKEND", "").strip() or "django.core.mail.backends.console.EmailBackend"
-)
-_EMAIL_HOST = os.getenv("EMAIL_HOST", "").strip()
-_EMAIL_PORT_RAW = os.getenv("EMAIL_PORT", "").strip()
-_EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "").strip()
-_EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
-_EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "False").lower() in ("true", "1", "yes")
-_EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "False").lower() in ("true", "1", "yes")
-
-_DEFAULT_MAILER: dict[str, object] = {"BACKEND": _EMAIL_BACKEND}
-if _EMAIL_BACKEND.endswith(".smtp.EmailBackend"):
-    _DEFAULT_MAILER["OPTIONS"] = {
-        "host": _EMAIL_HOST or "localhost",
-        "port": (
-            int(_EMAIL_PORT_RAW)
-            if _EMAIL_PORT_RAW
-            else (465 if _EMAIL_USE_SSL else 587 if _EMAIL_USE_TLS else 25)
-        ),
-        "username": _EMAIL_HOST_USER or None,
-        "password": _EMAIL_HOST_PASSWORD or None,
-        "use_tls": _EMAIL_USE_TLS,
-        "use_ssl": _EMAIL_USE_SSL,
-    }
-
-MAILERS = {
-    "default": _DEFAULT_MAILER,
-}
+# Email / Mailers configuration (Django 6.1 MAILERS built from env vars)
+MAILERS = _EMAIL_SETTINGS["mailers"]
+EMAIL_SEND_ASYNC = os.getenv("EMAIL_SEND_ASYNC", "True").lower() in ("true", "1", "yes")
 
 
 # Daily Reports configuration

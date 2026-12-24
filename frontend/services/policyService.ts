@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import { isMockMode } from "@/lib/auth";
 import { DEFAULT_POLICY } from "@/lib/policy";
 import type { CompanyPolicy } from "@/types/policy";
 

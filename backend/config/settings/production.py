@@ -6,18 +6,15 @@ import importlib.util
 import os
 
 from .base import *  # noqa: F401, F403
+from .base import _EMAIL_SETTINGS
+from .email_config import validate_production_email_settings
 
 DEBUG = False
 
 SECRET_KEY = os.environ["SECRET_KEY"]
 
-COMPANY_EMAIL_DOMAIN = os.getenv("COMPANY_EMAIL_DOMAIN", "").strip()
-if not COMPANY_EMAIL_DOMAIN:
-    raise RuntimeError("COMPANY_EMAIL_DOMAIN environment variable must be set in production.")
-
-COMPANY_EMAIL_DOMAIN = os.getenv("COMPANY_EMAIL_DOMAIN", "").strip()
-if not COMPANY_EMAIL_DOMAIN:
-    raise RuntimeError("COMPANY_EMAIL_DOMAIN environment variable must be set in production.")
+# Fail loudly if email backend or SMTP credentials are missing in production
+validate_production_email_settings(_EMAIL_SETTINGS)
 
 # Fail loudly if Argon2 is unavailable in production
 if importlib.util.find_spec("argon2") is None:

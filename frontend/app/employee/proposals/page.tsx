@@ -38,7 +38,8 @@ export default function MyProposalsPage() {
   if (!currentUser) {
     return null;
   }
-  
+
+  const user = currentUser;
   const proposals = data?.results ?? [];
 
   async function handleCreate(values: CreateProposalPayload) {
@@ -46,12 +47,12 @@ export default function MyProposalsPage() {
     setActionError(null);
     try {
       await proposalService.createProposal(values, {
-        id: currentUser.id,
-        email: currentUser.email,
-        employeeId: currentUser.employeeId,
-        firstName: currentUser.firstName ?? "",
-        lastName: currentUser.lastName ?? "",
-        fullName: currentUser.fullName,
+        id: user.id,
+        email: user.email,
+        employeeId: user.employeeId,
+        firstName: user.firstName ?? "",
+        lastName: user.lastName ?? "",
+        fullName: user.fullName,
       });
       setNotice("Proposal submitted successfully! Waiting for review.");
       setFormOpen(false);

@@ -1,3 +1,5 @@
+import logging
+import threading
 from typing import Any
 
 from django.conf import settings
@@ -16,6 +18,8 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.models import User
 from core.api.exceptions import AuthenticationAppError, ValidationAppError
+
+logger = logging.getLogger(__name__)
 
 password_reset_token_generator = PasswordResetTokenGenerator()
 
@@ -153,10 +157,32 @@ def change_password(
     return issue_token_pair(user)
 
 
+def _deliver_password_reset_email(
+    *,
+    recipient_email: str,
+    subject: str,
+    message: str,
+    from_email: str,
+) -> None:
+    """Send password reset email and log only the error type on failure (never secrets or body)."""
+    try:
+        send_mail(
+            subject=subject,
+            message=message,
+            from_email=from_email,
+            recipient_list=[recipient_email],
+            fail_silently=False,
+        )
+    except Exception as exc:
+        logger.error("Failed to send password reset email: %s", type(exc).__name__)
+
+
 def request_password_reset(*, email: str) -> None:
     """Send a password reset email if an active user matches `email`.
 
-    Always completes silently without revealing whether the email exists.
+    Always completes silently without revealing whether the email exists, and
+    dispatches SMTP delivery off the request path when EMAIL_SEND_ASYNC is True
+    so existing accounts do not take noticeably longer than nonexistent ones.
     """
     normalized_email = User.objects.normalize_email(email)
     user = User.objects.filter(email__iexact=normalized_email, is_active=True).first()
@@ -172,17 +198,27 @@ def request_password_reset(*, email: str) -> None:
     )
     reset_url = reset_url_template.format(uid=uid, token=token)
 
-    send_mail(
-        subject="Reset your Pocomat HRMS password",
-        message=(
+    delivery_kwargs = {
+        "recipient_email": user.email,
+        "subject": "Reset your Pocomat HRMS password",
+        "message": (
             "You requested a password reset for your Pocomat HRMS account.\n\n"
             f"Use the link below to set a new password:\n{reset_url}\n\n"
             "If you did not request this, you can safely ignore this email."
         ),
-        from_email=getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@pocomat.com"),
-        recipient_list=[user.email],
-        fail_silently=False,
-    )
+        "from_email": getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@pocomat.com"),
+    }
+
+    if getattr(settings, "EMAIL_SEND_ASYNC", True):
+        thread = threading.Thread(
+            target=_deliver_password_reset_email,
+            kwargs=delivery_kwargs,
+            name="password-reset-email",
+            daemon=True,
+        )
+        thread.start()
+    else:
+        _deliver_password_reset_email(**delivery_kwargs)
 
 
 @transaction.atomic

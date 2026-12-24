@@ -6,6 +6,7 @@ from django.conf import settings
 from django.utils.module_loading import import_string
 
 from accounts.models import User
+from core.api.exceptions import ValidationAppError
 
 
 def default_employee_id_generator() -> str:
@@ -49,7 +50,13 @@ def _slug_part(value: str) -> str:
 
 def suggest_company_email(first_name: str, last_name: str, employee_id: str) -> str:
     """Suggest a unique company email from the user's name (with collision fallback)."""
-    domain = getattr(settings, "COMPANY_EMAIL_DOMAIN", "pocomat.com").strip().lower()
+    domain = getattr(settings, "COMPANY_EMAIL_DOMAIN", "").strip().lower()
+    if not domain:
+        raise ValidationAppError(
+            "Email is required when COMPANY_EMAIL_DOMAIN is not configured.",
+            code="email_required",
+            details={"email": ["This field is required."]},
+        )
     first = _slug_part(first_name)
     last = _slug_part(last_name)
 

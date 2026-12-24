@@ -10,6 +10,7 @@
 // against an in-memory demo store so the UI remains fully usable.
 
 import { ApiError, api } from "@/lib/api";
+import { isMockMode } from "@/lib/auth";
 import {
   getMockReports,
   mockAdmin,

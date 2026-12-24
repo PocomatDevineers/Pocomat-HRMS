@@ -30,11 +30,12 @@ SYSTEM_SETTINGS_KEY = "system_settings"
 def _default_system_settings() -> dict:
     weekly_off = getattr(django_settings, "LEAVE_WEEKLY_OFF_DAYS", [5, 6])
     working_days = max(1, 7 - len(weekly_off))
-    email_domain = getattr(django_settings, "COMPANY_EMAIL_DOMAIN", "pocomat.com")
+    email_domain = getattr(django_settings, "COMPANY_EMAIL_DOMAIN", "").strip()
+    fallback_email = f"hr@{email_domain}" if email_domain else "noreply@pocomat.com"
     return {
         "general": {
             "companyName": "POCOMAT Technologies",
-            "companyEmail": getattr(django_settings, "DEFAULT_FROM_EMAIL", f"hr@{email_domain}"),
+            "companyEmail": getattr(django_settings, "DEFAULT_FROM_EMAIL", fallback_email),
             "companyPhone": "",
             "companyAddress": "Kathmandu, Nepal",
             "fiscalYearStart": "07-16",

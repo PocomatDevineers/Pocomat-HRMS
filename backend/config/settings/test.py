@@ -23,6 +23,7 @@ MAILERS = {
         "BACKEND": "django.core.mail.backends.locmem.EmailBackend",
     }
 }
+EMAIL_SEND_ASYNC = False
 
 # Run Celery tasks synchronously in tests
 CELERY_TASK_ALWAYS_EAGER = True
