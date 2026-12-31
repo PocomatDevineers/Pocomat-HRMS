@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, LogIn } from "lucide-react";
-import { saveAuth, clearAuth, getAuth, type AuthUser } from "@/lib/auth";
+import { saveAuth, clearAuth, getAuth, userProfileToAuthUser, type AuthUser } from "@/lib/auth";
 import { BrandContact, BrandLogo } from "@/components/layout/BrandBar";
 import { ContributorsList } from "@/components/shared/ContributorsList";
+import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import { WelcomePopup } from "@/components/auth/WelcomePopup";
 import { ACCESS_TOKEN_KEY } from "@/lib/session";
 
@@ -33,19 +34,28 @@ async function login(email: string, password: string): Promise<AuthUser> {
   if (!res.ok) throw new Error(await readErrorMessage(res, "Login failed"));
 
   const data = await res.json();
-  console.log("Login successful, user role:", data.user?.role);
-  
-  return {
-    id: data.user.id,
-    email: data.user.email,
-    employee_id: data.user.employee_id,
-    role: data.user.role as "admin" | "employee" | "intern" | "student",
-    full_name: data.user.full_name,
-    is_approver: data.user.is_approver,
-    must_change_password: data.user.must_change_password,
+  return userProfileToAuthUser(data.user, {
     access: data.access,
     refresh: data.refresh,
-  };
+    must_change_password: data.must_change_password,
+  });
+}
+
+async function loginWithGoogle(credential: string): Promise<AuthUser> {
+  const res = await fetch(`${BASE_URL}/auth/google`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ credential }),
+  });
+
+  if (!res.ok) throw new Error(await readErrorMessage(res, "Google sign-in failed"));
+
+  const data = await res.json();
+  return userProfileToAuthUser(data.user, {
+    access: data.access,
+    refresh: data.refresh,
+    must_change_password: data.must_change_password,
+  });
 }
 
 export default function LoginPage() {
@@ -77,6 +87,25 @@ export default function LoginPage() {
     }
   }, [router]);
 
+  function completeLogin(user: AuthUser) {
+    clearAuth();
+    saveAuth(user);
+
+    // Store the access token separately for the api helper
+    // Do this AFTER saveAuth to ensure it doesn't get cleared
+    if (user.access) {
+      window.localStorage.setItem(ACCESS_TOKEN_KEY, user.access);
+    }
+
+    if (user.must_change_password) {
+      router.push("/change-password");
+    } else if (user.role === "admin") {
+      router.push("/admin/dashboard");
+    } else {
+      router.push("/employee/dashboard");
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (loading) return;
@@ -94,24 +123,23 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const user = await login(email, password);
-
-      clearAuth();
-      saveAuth(user);
-      
-      // Store the access token separately for the api helper
-      // Do this AFTER saveAuth to ensure it doesn't get cleared
-      if (user.access) {
-        window.localStorage.setItem(ACCESS_TOKEN_KEY, user.access);
-      }
-
-      // Redirect based on role
-      if (user.role === "admin") {
-        router.push("/admin/dashboard");
-      } else {
-        router.push("/employee/dashboard");
-      }
+      completeLogin(user);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Invalid email or password.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleGoogleCredential(credential: string) {
+    if (loading) return;
+    setError("");
+    setLoading(true);
+    try {
+      const user = await loginWithGoogle(credential);
+      completeLogin(user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Google sign-in failed.");
     } finally {
       setLoading(false);
     }
@@ -263,6 +291,12 @@ export default function LoginPage() {
                 >
                   Forgot your password?
                 </button>
+
+                <GoogleSignInButton
+                  disabled={loading}
+                  onCredential={handleGoogleCredential}
+                  onError={(message) => setError(message)}
+                />
               </form>
             ) : (
               <form onSubmit={handleForgotSubmit} className="space-y-4">

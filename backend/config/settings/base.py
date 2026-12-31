@@ -312,6 +312,19 @@ EMPLOYEE_ID_GENERATOR = os.getenv(
     "accounts.services.identity.default_employee_id_generator",
 )
 
+# Google OAuth configuration (supports OAUTH_CLIENT_ID / GOOGLE_OAUTH_CLIENT_ID)
+GOOGLE_OAUTH_CLIENT_ID = (
+    os.getenv("GOOGLE_OAUTH_CLIENT_ID") or os.getenv("OAUTH_CLIENT_ID", "")
+).strip()
+GOOGLE_OAUTH_CLIENT_SECRET = (
+    os.getenv("GOOGLE_OAUTH_CLIENT_SECRET") or os.getenv("OAUTH_CLIENT_SECRET", "")
+).strip()
+GOOGLE_OAUTH_TOKENINFO_URL = os.getenv(
+    "GOOGLE_OAUTH_TOKENINFO_URL",
+    "https://oauth2.googleapis.com/tokeninfo",
+).strip()
+GOOGLE_OAUTH_TIMEOUT_SECONDS = int(os.getenv("GOOGLE_OAUTH_TIMEOUT_SECONDS", "5"))
+
 _EMAIL_SETTINGS = build_email_settings(os.environ)
 
 DEFAULT_FROM_EMAIL = _EMAIL_SETTINGS["default_from_email"]

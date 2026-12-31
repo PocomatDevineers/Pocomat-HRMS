@@ -11,11 +11,31 @@ export interface LoginResponse extends TokenPairResponse {
   user: UserProfile;
 }
 
+export interface GoogleOAuthConfig {
+  enabled: boolean;
+  client_id: string;
+}
+
 export const authService = {
   async login(email: string, password: string): Promise<LoginResponse> {
     return api<LoginResponse>("/auth/login", {
       method: "POST",
       body: { email, password },
+      skipAuthRefresh: true,
+    });
+  },
+
+  async getGoogleConfig(): Promise<GoogleOAuthConfig> {
+    return api<GoogleOAuthConfig>("/auth/google/config", {
+      method: "GET",
+      skipAuthRefresh: true,
+    });
+  },
+
+  async loginWithGoogle(credential: string): Promise<LoginResponse> {
+    return api<LoginResponse>("/auth/google", {
+      method: "POST",
+      body: { credential },
       skipAuthRefresh: true,
     });
   },

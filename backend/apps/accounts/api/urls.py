@@ -2,6 +2,8 @@ from django.urls import path
 
 from accounts.api.views import (
     ChangePasswordView,
+    GoogleLoginView,
+    GoogleOAuthConfigView,
     LoginView,
     LogoutView,
     MeView,
@@ -18,6 +20,8 @@ from accounts.api.views import (
 urlpatterns = [
     # Auth
     path("auth/login", LoginView.as_view(), name="auth-login"),
+    path("auth/google", GoogleLoginView.as_view(), name="auth-google"),
+    path("auth/google/config", GoogleOAuthConfigView.as_view(), name="auth-google-config"),
     path("auth/refresh", RefreshTokenView.as_view(), name="auth-refresh"),
     path("auth/logout", LogoutView.as_view(), name="auth-logout"),
     path("auth/password/change", ChangePasswordView.as_view(), name="auth-password-change"),

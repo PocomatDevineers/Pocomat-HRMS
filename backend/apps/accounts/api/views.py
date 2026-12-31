@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiExample, OpenApiResponse, extend_schema
 from rest_framework import generics, status
@@ -11,6 +12,8 @@ from accounts.api.serializers import (
     ActionReasonSerializer,
     AdminResetPasswordResponseSerializer,
     ChangePasswordRequestSerializer,
+    GoogleLoginRequestSerializer,
+    GoogleOAuthConfigResponseSerializer,
     LoginRequestSerializer,
     LoginResponseSerializer,
     LogoutRequestSerializer,
@@ -35,6 +38,7 @@ from accounts.services import (
     create_account,
     deactivate_user,
     login_user,
+    login_with_google,
     logout_user,
     refresh_tokens,
     request_password_reset,
@@ -89,6 +93,73 @@ class LoginView(APIView):
             email=serializer.validated_data["email"],
             password=serializer.validated_data["password"],
         )
+        return Response(LoginResponseSerializer(result).data, status=status.HTTP_200_OK)
+
+
+class GoogleOAuthConfigView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    @extend_schema(
+        tags=["Auth"],
+        auth=[],
+        summary="Get public Google OAuth sign-in configuration",
+        description=(
+            "Returns whether Google Sign-In is enabled and the public Google OAuth Client ID "
+            "needed by the frontend to render the Google Sign-In button."
+        ),
+        responses={200: GoogleOAuthConfigResponseSerializer},
+    )
+    def get(self, request):
+        client_id = getattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "").strip()
+        return Response(
+            GoogleOAuthConfigResponseSerializer(
+                {"enabled": bool(client_id), "client_id": client_id}
+            ).data,
+            status=status.HTTP_200_OK,
+        )
+
+
+class GoogleLoginView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [LoginRateThrottle]
+
+    @extend_schema(
+        tags=["Auth"],
+        auth=[],
+        summary="Log in with Google OAuth (registered accounts only)",
+        description=(
+            "Verifies a Google Identity Services ID token (`credential`) and authenticates "
+            "the user **only if their verified email is already registered and active** in "
+            "Pocomat HRMS. Unregistered Google accounts are rejected with 403 (`email_not_registered`).\n\n"
+            "**Rate limited** (`login` throttle scope).\n\n"
+            "**Possible error codes:** `validation_error`, `invalid_google_token`, "
+            "`google_email_unverified`, `google_verification_failed`, `email_not_registered`, "
+            "`account_inactive`, `google_oauth_not_configured`, `rate_limit_exceeded`."
+        ),
+        request=GoogleLoginRequestSerializer,
+        responses={
+            200: LoginResponseSerializer,
+            400: OpenApiResponse(response=ErrorEnvelopeSerializer, description="Validation error."),
+            401: OpenApiResponse(
+                response=ErrorEnvelopeSerializer,
+                description="Invalid/expired Google token or deactivated user.",
+            ),
+            403: OpenApiResponse(
+                response=ErrorEnvelopeSerializer,
+                description="Google email is not registered in Pocomat HRMS (`email_not_registered`).",
+            ),
+            429: OpenApiResponse(
+                response=ErrorEnvelopeSerializer,
+                description="Rate limit exceeded (`rate_limit_exceeded`).",
+            ),
+        },
+    )
+    def post(self, request):
+        serializer = GoogleLoginRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        result = login_with_google(credential=serializer.validated_data["credential"])
         return Response(LoginResponseSerializer(result).data, status=status.HTTP_200_OK)
 
 

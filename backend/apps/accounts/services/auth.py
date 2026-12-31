@@ -1,6 +1,11 @@
+import json
 import logging
 import threading
+import time
 from typing import Any
+from urllib import error as urllib_error
+from urllib import parse as urllib_parse
+from urllib import request as urllib_request
 
 from django.conf import settings
 from django.contrib.auth.models import update_last_login
@@ -17,7 +22,12 @@ from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, Ou
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.models import User
-from core.api.exceptions import AuthenticationAppError, ValidationAppError
+from core.api.exceptions import (
+    ApplicationError,
+    AuthenticationAppError,
+    PermissionDeniedAppError,
+    ValidationAppError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +71,129 @@ def login_user(*, email: str, password: str) -> dict[str, Any]:
             "This account has been deactivated.",
             code="account_inactive",
         )
+
+    update_last_login(None, user)
+    tokens = issue_token_pair(user)
+    return {
+        **tokens,
+        "user": user,
+    }
+
+
+_GOOGLE_VALID_ISSUERS = frozenset({"accounts.google.com", "https://accounts.google.com"})
+
+
+def verify_google_id_token(*, credential: str) -> dict[str, Any]:
+    """Verify a Google Identity Services ID token and return its validated claims."""
+    client_id = getattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "").strip()
+    if not client_id:
+        raise ApplicationError(
+            "Google sign-in is not configured on the server.",
+            code="google_oauth_not_configured",
+            status_code=503,
+        )
+
+    tokeninfo_url = getattr(
+        settings,
+        "GOOGLE_OAUTH_TOKENINFO_URL",
+        "https://oauth2.googleapis.com/tokeninfo",
+    )
+    timeout = getattr(settings, "GOOGLE_OAUTH_TIMEOUT_SECONDS", 5)
+
+    body = urllib_parse.urlencode({"id_token": credential}).encode("utf-8")
+    req = urllib_request.Request(
+        tokeninfo_url,
+        data=body,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+
+    try:
+        with urllib_request.urlopen(req, timeout=timeout) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+    except urllib_error.HTTPError as exc:
+        raise AuthenticationAppError(
+            "Invalid or expired Google sign-in token.",
+            code="invalid_google_token",
+        ) from exc
+    except (urllib_error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
+        logger.error("Google token verification failed: %s", type(exc).__name__)
+        raise AuthenticationAppError(
+            "Unable to verify Google sign-in right now. Please try again.",
+            code="google_verification_failed",
+        ) from exc
+
+    if payload.get("aud") != client_id:
+        raise AuthenticationAppError(
+            "Google token was not issued for this application.",
+            code="invalid_google_token",
+        )
+
+    if payload.get("iss") not in _GOOGLE_VALID_ISSUERS:
+        raise AuthenticationAppError(
+            "Google token has an invalid issuer.",
+            code="invalid_google_token",
+        )
+
+    exp_raw = payload.get("exp")
+    if exp_raw is not None:
+        try:
+            if int(exp_raw) <= int(time.time()):
+                raise AuthenticationAppError(
+                    "Google sign-in token has expired.",
+                    code="invalid_google_token",
+                )
+        except (TypeError, ValueError) as exc:
+            raise AuthenticationAppError(
+                "Invalid Google token expiration.",
+                code="invalid_google_token",
+            ) from exc
+
+    email_verified = payload.get("email_verified")
+    is_verified = email_verified is True or (
+        isinstance(email_verified, str) and email_verified.lower() == "true"
+    )
+    email = (payload.get("email") or "").strip()
+    if not email or not is_verified:
+        raise AuthenticationAppError(
+            "Your Google account email must be verified to sign in.",
+            code="google_email_unverified",
+        )
+
+    return payload
+
+
+def login_with_google(*, credential: str) -> dict[str, Any]:
+    """Authenticate an existing, active HRMS user via a verified Google ID token.
+
+    Never auto-registers new users: only emails already created by an Admin in
+    `accounts_user` are allowed to sign in.
+    """
+    payload = verify_google_id_token(credential=credential)
+    normalized_email = User.objects.normalize_email(payload["email"])
+
+    user = (
+        User.objects.select_related("profile")
+        .prefetch_related("department_memberships__department")
+        .filter(email__iexact=normalized_email)
+        .first()
+    )
+
+    if user is None:
+        raise PermissionDeniedAppError(
+            "This email is not registered in Pocomat HRMS. Please contact your administrator.",
+            code="email_not_registered",
+        )
+
+    if not user.is_active:
+        raise AuthenticationAppError(
+            "This account has been deactivated.",
+            code="account_inactive",
+        )
+
+    if user.must_change_password:
+        user.must_change_password = False
+        user.save(update_fields=["must_change_password", "updated_at"])
 
     update_last_login(None, user)
     tokens = issue_token_pair(user)

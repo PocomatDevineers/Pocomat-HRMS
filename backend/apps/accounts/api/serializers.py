@@ -58,6 +58,15 @@ class LoginRequestSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True, style={"input_type": "password"})
 
 
+class GoogleLoginRequestSerializer(serializers.Serializer):
+    credential = serializers.CharField(write_only=True)
+
+
+class GoogleOAuthConfigResponseSerializer(serializers.Serializer):
+    enabled = serializers.BooleanField()
+    client_id = serializers.CharField(allow_blank=True)
+
+
 class TokenPairResponseSerializer(serializers.Serializer):
     access = serializers.CharField()
     refresh = serializers.CharField()

@@ -4,10 +4,12 @@ from accounts.services.auth import (
     confirm_password_reset,
     issue_token_pair,
     login_user,
+    login_with_google,
     logout_user,
     password_reset_token_generator,
     refresh_tokens,
     request_password_reset,
+    verify_google_id_token,
 )
 from accounts.services.identity import (
     default_employee_id_generator,
@@ -37,6 +39,7 @@ __all__ = [
     "generate_temporary_password",
     "issue_token_pair",
     "login_user",
+    "login_with_google",
     "logout_user",
     "password_reset_token_generator",
     "refresh_tokens",
@@ -44,4 +47,5 @@ __all__ = [
     "suggest_company_email",
     "update_own_profile",
     "update_user",
+    "verify_google_id_token",
 ]
