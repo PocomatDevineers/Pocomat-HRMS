@@ -14,6 +14,7 @@ from rest_framework.permissions import AllowAny
 def healthcheck(_request):
     return JsonResponse({"status": "ok"})
 
+
 urlpatterns = [
     path("healthz", healthcheck, name="healthcheck"),
     path("admin/", admin.site.urls),

@@ -142,9 +142,7 @@ class TestGoogleOAuth:
             ({"email_verified": "false"}, "google_email_unverified"),
         ],
     )
-    def test_invalid_google_token_claims_rejected(
-        self, api_client, override_claims, expected_code
-    ):
+    def test_invalid_google_token_claims_rejected(self, api_client, override_claims, expected_code):
         create_user(email="pocomat.adityakarki@gmail.com")
         claims = _valid_google_claims("pocomat.adityakarki@gmail.com", **override_claims)
 
