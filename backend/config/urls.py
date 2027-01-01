@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
+from django.http import JsonResponse
 from django.urls import include, path
 from drf_spectacular.views import (
     SpectacularAPIView,
@@ -9,7 +10,12 @@ from drf_spectacular.views import (
 )
 from rest_framework.permissions import AllowAny
 
+
+def healthcheck(_request):
+    return JsonResponse({"status": "ok"})
+
 urlpatterns = [
+    path("healthz", healthcheck, name="healthcheck"),
     path("admin/", admin.site.urls),
     # API v1
     path("api/v1/", include("core.api.urls")),

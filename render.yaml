@@ -1,0 +1,62 @@
+databases:
+  - name: pocomat-hrms-db
+    plan: free
+    databaseName: hrms
+    user: hrms
+
+services:
+  - type: web
+    name: pocomat-hrms-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: bash build.sh
+    startCommand: .venv/bin/gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --timeout 120
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.2"
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings.production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pocomat-hrms-db
+          property: connectionString
+      - key: DATABASE_SSL_REQUIRE
+        value: "True"
+      - key: ALLOWED_HOSTS
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://hrms.pocomat.com
+      - key: CSRF_TRUSTED_ORIGINS
+        value: https://hrms.pocomat.com
+      - key: FRONTEND_BASE_URL
+        value: https://hrms.pocomat.com
+      - key: PASSWORD_RESET_URL_TEMPLATE
+        value: https://hrms.pocomat.com/reset-password?uid={uid}&token={token}
+      - key: TRUSTED_PROXY_COUNT
+        value: "1"
+      - key: SECURE_SSL_REDIRECT
+        value: "True"
+      - key: EMAIL_BACKEND
+        value: django.core.mail.backends.smtp.EmailBackend
+      - key: EMAIL_HOST
+        value: smtp.gmail.com
+      - key: EMAIL_PORT
+        value: "587"
+      - key: EMAIL_USE_TLS
+        value: "True"
+      - key: EMAIL_USE_SSL
+        value: "False"
+      - key: SMTP_GMAIL
+        sync: false
+      - key: SMTP_APP_PASSWORD
+        sync: false
+      - key: OAUTH_CLIENT_ID
+        sync: false
+      - key: OAUTH_CLIENT_SECRET
+        sync: false
+      - key: REDIS_CACHE_URL
+        sync: false
